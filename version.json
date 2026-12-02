@@ -1,6 +1,6 @@
 {
- "version": "0.19",
- "zip": "app-0.19.zip",
- "sha256": "e11d47a29e6b796dc78d8e2a90aebd056a49f323439ab4894804ea1382c42b38",
- "notes": "Le montage « on the spot » refait maintenant l'habillage de ta vidéo exemple même quand ses éléments restent à l'écran du début à la fin (logos, étiquettes, titres) : chaque élément est découpé proprement, posé au même endroit par rapport à ta tête, à la même taille, et change sur les mêmes mots que dans l'exemple. Ce que tu demandes au monteur est respecté à la lettre et gardé : « aucun sous-titre » enlève tout le texte, « pas de son » sort une vidéo muette (voix comprise), et rien d'automatique ne peut le défaire ; tes choix s'affichent en pastilles sous « Précisions pour le monteur ». Le monteur peut aussi échanger deux logos repris de l'exemple. Le bouton d'une prise s'appelle maintenant « Supprimer » et efface d'un clic (elle va à la Corbeille). Si la connexion coupe pendant que Claude lit l'exemple, le plateau réessaie tout seul."
+ "version": "0.20",
+ "zip": "app-0.20.zip",
+ "sha256": "32b2e7e2bdb92c6ea7732da71c8cccb88213c6a63339140a32e7c4dbfc238fc2",
+ "notes": "Nouveau look : tout le plateau (et la page du téléphone) passe en verre dépoli mauve, avec moins de cadres dans des cadres. Nouvelle page « Automatisation » dans la barre de gauche : un guide étape par étape pour brancher Buffer et Cloudflare (un lien vers la bonne page à chaque étape, la case où coller chaque clé, un test qui dit quelle valeur est fausse, et « Je bloque » qui copie une question toute prête pour Claude), puis relier chaque campagne à son compte Instagram et choisir combien de vidéos par jour. Dans « Précisions pour le monteur », tu peux maintenant joindre des images (bouton image, coller une capture ou glisser un fichier) : le monteur les regarde. Les pages Contenu, Prospection et Onboarding ne s'affichent plus."
 }
