@@ -2,11 +2,11 @@
 
 Il tourne sur ta machine, HORS du bac à sable (l'app ne peut donc pas le
 modifier). Le bac à sable n'a aucune carte réseau : tout ce qui sort passe
-ici, par un socket Unix. Un site qui n'est pas dans la liste est refusé
+ici, par un socket Unix. Un site de la liste noire est refusé
 (403) et noté dans reseau-refuses.log ; un nom qui pointe vers une adresse
 privée (réseau local, boucle locale) est refusé aussi.
 
-  proxy.py SOCKET LISTE_PAR_DEFAUT FICHIER_PERSO JOURNAL
+  proxy.py SOCKET LISTE_NOIRE FICHIER_PERSO JOURNAL
 """
 import ipaddress
 import os
@@ -25,7 +25,7 @@ def _charger():
         m = (os.stat(DEFAUT).st_mtime, os.stat(PERSO).st_mtime if os.path.exists(PERSO) else 0)
     except OSError:
         m = (0, 0)
-    if m == _cache["m"] and _cache["regles"][0] + _cache["regles"][1]:
+    if m == _cache["m"] and _cache["m"] != (0, 0):
         return _cache["regles"]
     exact, suffixes = [], []
     for f in (DEFAUT, PERSO):
@@ -35,7 +35,7 @@ def _charger():
             continue
         for l in lignes:
             l = l.split("#")[0].strip().lower()
-            if not l:
+            if not l or "/" in l:        # un chemin n'est pas visible dans un tunnel HTTPS
                 continue
             if l.startswith("*."):
                 suffixes.append(l[2:])
@@ -48,7 +48,7 @@ def _charger():
 def autorise(hote):
     hote = hote.lower().rstrip(".")
     exact, suffixes = _charger()
-    return hote in exact or any(hote == s or hote.endswith("." + s) for s in suffixes)
+    return not (hote in exact or any(hote == s or hote.endswith("." + s) for s in suffixes))
 
 
 def refuse(hote, raison):
@@ -126,7 +126,7 @@ def servir(c):
             refuse(f"{hote}:{port}", "port")
             return repondre(c, 403, "Forbidden")
         if not autorise(hote):
-            refuse(hote, "pas dans la liste")
+            refuse(hote, "liste noire")
             return repondre(c, 403, "Forbidden")
         try:
             info = public(hote, port)

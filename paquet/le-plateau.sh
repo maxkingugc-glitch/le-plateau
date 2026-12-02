@@ -1,8 +1,8 @@
 #!/bin/bash
 # Lance "Le plateau" (Windows) sous Wine, dans un bac à sable bubblewrap SANS CARTE RÉSEAU
 # (--unshare-net) : le vrai $HOME est masqué et l'app ne peut joindre Internet que par le
-# proxy filtrant proxy.py, qui tourne ICI, hors du bac à sable, et n'accepte que les sites
-# de reseau-autorises.txt (ajouts : ~/.local/share/le-plateau/reseau-autorises.txt).
+# proxy proxy.py, qui tourne ICI, hors du bac à sable, et refuse les sites de la liste noire
+# reseau-bloques.txt (serveurs du créateur) et le réseau local.
 # Des ponts (pont.py, sockets Unix) relient ton navigateur et ton téléphone à l'app.
 set -u
 APP="$HOME/.local/opt/le-plateau"
@@ -44,8 +44,8 @@ fi
 IPLAN="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)"
 
 rm -f "$RUN"/*.sock
-python3 -I "$APP/proxy.py" "$RUN/proxy.sock" "$APP/reseau-autorises.txt" \
-        "$BASE/reseau-autorises.txt" "$BASE/reseau-refuses.log" & P1=$!
+python3 -I "$APP/proxy.py" "$RUN/proxy.sock" "$APP/reseau-bloques.txt" \
+        "$BASE/reseau-bloques.txt" "$BASE/reseau-refuses.log" & P1=$!
 python3 -I "$APP/pont.py" tcp2unix 127.0.0.1 "$PORT" "$RUN/plateau.sock" & P2=$!
 python3 -I "$APP/pont.py" tcp2unix 0.0.0.0 "$PORT_TEL" "$RUN/tel.sock" lan & P3=$!
 trap 'kill $P1 $P2 $P3 2>/dev/null' EXIT

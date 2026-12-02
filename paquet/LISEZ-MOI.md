@@ -2,10 +2,9 @@
 
 - `le-plateau.sh` : lanceur (→ `~/.local/bin/le-plateau`). Démarre l'app sous Wine dans
   bubblewrap **sans carte réseau** (`--unshare-net`), le vrai `$HOME` masqué.
-- `proxy.py` + `reseau-autorises.txt` : **seule porte de sortie**. Tourne hors du bac à sable,
-  n'accepte que les sites de la liste (Anthropic, Buffer, Cloudflare R2, Meta, Notion, Reddit,
-  Discord, Wikipédia, Hugging Face, TikTok/Instagram/YouTube pour yt-dlp). Refuse les adresses
-  privées. Ajouts : `~/.local/share/le-plateau/reseau-autorises.txt` ; refus notés dans
+- `proxy.py` + `reseau-bloques.txt` : **seule porte de sortie**. Tourne hors du bac à sable. Tout
+  Internet est permis (ports 80/443) SAUF les serveurs du créateur (liste noire) et le réseau
+  local. Ajouts perso : `~/.local/share/le-plateau/reseau-bloques.txt` ; refus notés dans
   `~/.local/share/le-plateau/reseau-refuses.log`.
 - `pont.py` : ponts par sockets Unix (navigateur → app, téléphone sur le wifi → app, app → proxy).
 - `clauderelais.py` + `app/claude_shim.py` : Wine ne sait pas lancer le programme Linux `claude` ;

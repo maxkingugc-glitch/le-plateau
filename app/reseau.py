@@ -5,7 +5,7 @@ directe vers autre chose que 127.0.0.0/8, ::1 ou un socket Unix est refusée,
 et la résolution de noms de domaine échoue. Internet n'est atteignable
 que par le proxy local (127.0.0.1:3128, variables HTTP(S)_PROXY), qui le
 relaie vers le proxy filtrant de l'hôte (proxy.py) : seuls les sites de
-reseau-autorises.txt passent. Les outils réseau génériques (curl, git,
+reseau-bloques.txt (serveurs du créateur) sont refusés. Les outils réseau génériques (curl, git,
 ssh...) sont refusés au lancement ; claude et yt-dlp restent permis, ils
 passent eux aussi par le proxy.
 
@@ -17,7 +17,7 @@ import os
 import socket
 import subprocess
 
-REFUSE = "Réseau : connexion directe refusée (seul le proxy filtré est autorisé)."
+REFUSE = "Réseau : connexion directe refusée (passe par le proxy)."
 PROGRAMMES_BLOQUES = {"curl", "wget", "ssh", "scp", "sftp", "git",
                       "pip", "pip3", "npm", "npx", "ftp", "telnet", "nc", "ncat", "socat"}
 
