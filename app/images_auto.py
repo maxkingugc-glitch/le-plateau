@@ -93,6 +93,17 @@ def _public(url):
         return False
     if u.scheme not in ("http", "https") or not u.hostname:
         return False
+    if os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy"):
+        # Le proxy filtrant de l'hote resout le nom lui-meme et refuse toute
+        # adresse privee : ici on ne refuse que les adresses « en dur ».
+        h = u.hostname.lower()
+        if h == "localhost" or h.endswith((".local", ".internal", ".lan")):
+            return False
+        try:
+            ip = ipaddress.ip_address(h)
+        except ValueError:
+            return True
+        return ip.is_global
     try:
         for info in socket.getaddrinfo(u.hostname, None):
             ip = ipaddress.ip_address(info[4][0])

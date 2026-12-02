@@ -1,10 +1,13 @@
-"""Coupe-circuit réseau : l'app ne parle QU'À cette machine.
+"""Coupe-circuit réseau : le code de l'app ne se connecte QU'À la boucle locale.
 
-Chargé par chemins.py, donc avant tout autre module. Toute connexion vers
-autre chose que la boucle locale (127.0.0.0/8, ::1) ou un socket Unix est
-refusée, et la résolution de noms de domaine échoue. Les programmes
-externes qui sortent sur Internet (Claude Code, yt-dlp, curl, git, ssh...)
-sont refusés au lancement.
+Chargé par chemins.py, donc avant tout autre module. Toute connexion
+directe vers autre chose que 127.0.0.0/8, ::1 ou un socket Unix est refusée,
+et la résolution de noms de domaine échoue. Internet n'est atteignable
+que par le proxy local (127.0.0.1:3128, variables HTTP(S)_PROXY), qui le
+relaie vers le proxy filtrant de l'hôte (proxy.py) : seuls les sites de
+reseau-autorises.txt passent. Les outils réseau génériques (curl, git,
+ssh...) sont refusés au lancement ; claude et yt-dlp restent permis, ils
+passent eux aussi par le proxy.
 
 C'est une ceinture de plus : le lanceur démarre déjà l'app dans un bac à
 sable sans interface réseau (bwrap --unshare-net).
@@ -14,8 +17,8 @@ import os
 import socket
 import subprocess
 
-REFUSE = "Réseau désactivé : cette copie de l'app ne contacte aucun serveur externe."
-PROGRAMMES_BLOQUES = {"claude", "yt-dlp", "curl", "wget", "ssh", "scp", "sftp", "git",
+REFUSE = "Réseau : connexion directe refusée (seul le proxy filtré est autorisé)."
+PROGRAMMES_BLOQUES = {"curl", "wget", "ssh", "scp", "sftp", "git",
                       "pip", "pip3", "npm", "npx", "ftp", "telnet", "nc", "ncat", "socat"}
 
 
@@ -74,9 +77,17 @@ socket.socket.sendto = _sendto_garde
 socket.getaddrinfo = _getaddrinfo_garde
 
 _popen_init = subprocess.Popen.__init__
+_CLAUDE = os.environ.get("PLATEAU_CLAUDE", "").strip().lower().replace("/", "\\")
+_SHIM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude_shim.py")
 
 
 def _popen_garde(self, args, *a, **k):
+    # Sous Wine, Claude Code (programme Linux) passe par le relais du lanceur.
+    if (_CLAUDE and not isinstance(args, (str, bytes)) and args
+            and str(args[0]).lower().replace("/", "\\") == _CLAUDE):
+        import sys
+        args = [sys.executable, "-E", "-s", "-B", _SHIM, *args[1:]]
+        return _popen_init(self, args, *a, **k)
     prog = args if isinstance(args, (str, bytes)) else (args[0] if args else "")
     nom = os.path.basename(os.fsdecode(prog)).lower().split()[0] if prog else ""
     if nom.endswith(".exe"):

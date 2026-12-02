@@ -1,0 +1,62 @@
+# Sites auxquels Le plateau a le droit de parler (liste par défaut).
+# Tout le reste est refusé par le proxy (proxy.py), qui tourne HORS du bac à sable :
+# l'app ne peut pas modifier cette liste. Pour en ajouter : crée le fichier
+#   ~/.local/share/le-plateau/reseau-autorises.txt   (un site par ligne)
+# « *.exemple.com » = exemple.com et tous ses sous-domaines.
+# Les sites refusés sont notés dans ~/.local/share/le-plateau/reseau-refuses.log
+
+# Claude Code (monteur IA, tri, images auto)
+api.anthropic.com
+*.anthropic.com
+claude.ai
+*.claude.ai
+*.claude.com
+
+# Publication : Buffer, Cloudflare R2, Instagram / Meta
+api.buffer.com
+*.buffer.com
+*.r2.cloudflarestorage.com
+*.r2.dev
+graph.instagram.com
+graph.facebook.com
+
+# Brief Notion, Reddit, classement Discord
+api.notion.com
+*.notion.so
+*.notion.site
+*.reddit.com
+*.redd.it
+discord.com
+*.discord.com
+*.discordapp.com
+*.discordapp.net
+
+# Images auto (Wikipédia) et modèle de transcription (Hugging Face)
+*.wikipedia.org
+*.wikimedia.org
+huggingface.co
+*.huggingface.co
+hf.co
+*.hf.co
+
+# Téléchargement de vidéos par lien (yt-dlp) : TikTok, Instagram, YouTube, Facebook, X
+*.tiktok.com
+*.tiktokcdn.com
+*.tiktokcdn-us.com
+*.tiktokv.com
+*.ttwstatic.com
+*.byteoversea.com
+*.ibytedtos.com
+*.instagram.com
+*.cdninstagram.com
+*.fbcdn.net
+*.facebook.com
+*.fb.watch
+*.youtube.com
+youtu.be
+*.googlevideo.com
+*.ytimg.com
+*.ggpht.com
+*.twitter.com
+*.x.com
+*.twimg.com

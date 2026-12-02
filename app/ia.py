@@ -74,7 +74,18 @@ LARGEUR = 360
 
 
 def binaire():
-    """Claude Code est désactivé : il enverrait vidéos et textes à un serveur."""
+    # PLATEAU_CLAUDE : chemin de Claude Code choisi par le lanceur Linux
+    # (l'app tourne sous Wine, qui ne voit pas le PATH de l'hôte).
+    e = os.environ.get("PLATEAU_CLAUDE", "").strip()
+    if e and Path(e).exists():
+        return e
+    b = shutil.which("claude")
+    if b:
+        return b
+    for c in CANDIDATS:
+        p = Path(os.path.expanduser(c))
+        if p.is_file() and os.access(p, os.X_OK):
+            return str(p)
     return None
 
 

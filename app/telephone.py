@@ -152,6 +152,10 @@ def adresse_ip():
     """L'adresse de l'ordinateur sur le wifi. Une socket UDP « connectee »
     n'envoie RIEN : elle fait seulement choisir au systeme la carte reseau
     qui sortirait, et on lit son adresse."""
+    # Dans le bac à sable (sans carte réseau) le lanceur donne l'adresse.
+    e = os.environ.get("PLATEAU_IP_LAN", "").strip()
+    if e and du_reseau_local(e) and not e.startswith("127."):
+        return e
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("10.255.255.255", 1))

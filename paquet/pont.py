@@ -1,11 +1,12 @@
-"""Pont local : relie le navigateur (hors du bac à sable) à l'app (dedans).
+"""Ponts locaux entre l'hôte et le bac à sable (qui n'a aucune carte réseau).
 
-Le bac à sable n'a AUCUNE interface réseau (bwrap --unshare-net), donc
-127.0.0.1 n'y est pas celui de l'hôte. Seul un socket Unix traverse.
-
-  pont.py hote    PORT SOCKET   écoute 127.0.0.1:PORT (hôte) -> SOCKET
-  pont.py interne PORT SOCKET   écoute SOCKET (dedans)       -> 127.0.0.1:PORT
+  pont.py tcp2unix HOTE PORT SOCKET [lan]
+        écoute HOTE:PORT et relaie vers SOCKET. Avec « lan », seuls les
+        pairs du réseau local (adresses privées) sont acceptés.
+  pont.py unix2tcp SOCKET PORT
+        écoute SOCKET et relaie vers 127.0.0.1:PORT (dans le bac à sable).
 """
+import ipaddress
 import os
 import socket
 import sys
@@ -34,17 +35,29 @@ def relais(a, b):
     b.close()
 
 
+def prive(ip):
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return a.is_private or a.is_loopback or a.is_link_local or a in ipaddress.ip_network("100.64.0.0/10")
+
+
 def main():
-    mode, port, chemin = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-    if mode == "hote":
+    mode = sys.argv[1]
+    if mode == "tcp2unix":
+        hote, port, chemin = sys.argv[2], int(sys.argv[3]), sys.argv[4]
+        lan = sys.argv[5:] == ["lan"]
         ecoute = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         ecoute.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        ecoute.bind(("127.0.0.1", port))           # jamais 0.0.0.0
+        ecoute.bind((hote, port))
         def vers():
             s = socket.socket(socket.AF_UNIX)
             s.connect(chemin)
             return s
     else:
+        chemin, port = sys.argv[2], int(sys.argv[3])
+        lan = False
         try:
             os.unlink(chemin)
         except OSError:
@@ -58,7 +71,10 @@ def main():
             return s
     ecoute.listen(64)
     while True:
-        c, _ = ecoute.accept()
+        c, pair = ecoute.accept()
+        if lan and not prive(pair[0]):
+            c.close()
+            continue
         try:
             d = vers()
         except OSError:
