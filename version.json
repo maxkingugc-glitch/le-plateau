@@ -1,6 +1,0 @@
-{
- "version": "0.20",
- "zip": "app-0.20.zip",
- "sha256": "32b2e7e2bdb92c6ea7732da71c8cccb88213c6a63339140a32e7c4dbfc238fc2",
- "notes": "Nouveau look : tout le plateau (et la page du téléphone) passe en verre dépoli mauve, avec moins de cadres dans des cadres. Nouvelle page « Automatisation » dans la barre de gauche : un guide étape par étape pour brancher Buffer et Cloudflare (un lien vers la bonne page à chaque étape, la case où coller chaque clé, un test qui dit quelle valeur est fausse, et « Je bloque » qui copie une question toute prête pour Claude), puis relier chaque campagne à son compte Instagram et choisir combien de vidéos par jour. Dans « Précisions pour le monteur », tu peux maintenant joindre des images (bouton image, coller une capture ou glisser un fichier) : le monteur les regarde. Les pages Contenu, Prospection et Onboarding ne s'affichent plus."
-}

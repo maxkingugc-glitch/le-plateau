@@ -1,0 +1,853 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Le plateau">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<!-- SUR L'ECRAN D'ACCUEIL (23/11) : dans Safari, Partager → « Sur l'ecran
+     d'accueil ». La page s'ouvre alors sans barre de navigateur, comme une
+     app. Pas de service worker : le navigateur les reserve a https, et la
+     page n'a de toute facon rien a montrer sans l'ordinateur. L'app posee
+     sur l'ecran d'accueil a SES cookies, a part de Safari : le code
+     d'entree s'y retape une fois. -->
+<link rel="apple-touch-icon" href="/icone-180.png">
+<link rel="icon" type="image/png" href="/icone-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#f1ecfd">
+<title>Le plateau</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Les polices ne doivent JAMAIS retenir la page : une feuille de style
+     d'un autre site, dans le <head>, bloque l'affichage tant qu'elle n'est
+     pas arrivee — un wifi sans Internet, et l'ecran reste blanc. Chargee
+     en « print » puis basculee : la page s'affiche tout de suite avec la
+     police du telephone, et prend les siennes quand elles arrivent. -->
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style>
+/* LA PAGE DU TELEPHONE (23/11). Un fichier a part de index.html, et c'est
+   voulu : le telephone ne recoit ni le code de l'interface du plateau ni
+   aucune de ses routes (voir `server.HandlerTel`). Meme theme (RFU) :
+   blanc, le mauve ne sert qu'a designer. Les surfaces d'image restent
+   sombres, comme dans le plateau. */
+[hidden]{display:none !important}
+:root{--accent:#5b21b6;--accent2:#4c1d95;--doux:#ede9fe;--trait:#ddd2fb;
+  --line:#e9e4f5;--line2:#d8cfee;--txt:#171227;--dim:#6b6480;
+  --ok:#15803d;--warn:#a16207;--bad:#b42318;--scene:#0f0a1e;
+  --shadow:0 1px 2px rgba(23,18,39,.06),0 4px 14px rgba(23,18,39,.05)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#fff;color:var(--txt);
+  font:15px/1.45 "Plus Jakarta Sans",-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:0 0 calc(96px + env(safe-area-inset-bottom))}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background-image:linear-gradient(rgba(91,33,182,.055) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(91,33,182,.055) 1px,transparent 1px);
+  background-size:32px 32px}
+h1,h2{font-family:"Bricolage Grotesque","Plus Jakarta Sans",sans-serif;font-weight:800;margin:0;letter-spacing:-.01em}
+h1{font-size:22px}
+h2{font-size:17px;display:flex;align-items:center;gap:8px}
+button,input,textarea{font:inherit;color:inherit}
+svg{width:20px;height:20px;flex:none}
+.haut{position:sticky;top:0;z-index:5;background:rgba(255,255,255,.94);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;
+  padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+.haut .ret{border:0;background:var(--doux);color:var(--accent);width:40px;height:40px;
+  border-radius:12px;display:grid;place-items:center;flex:none}
+.haut .tit{min-width:0;flex:1}
+.haut .tit b{display:block;font-family:"Bricolage Grotesque",sans-serif;font-weight:800;font-size:18px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.haut .tit small{display:block;color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.page{padding:14px;display:grid;gap:14px;max-width:640px;margin:0 auto}
+.carte{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:14px}
+.num{font:600 12px/1 "Plus Jakarta Sans",sans-serif;color:var(--accent);background:var(--doux);
+  border-radius:99px;padding:4px 8px;white-space:nowrap}
+.num.vide{color:var(--warn);background:#fef3c7}
+.btn{border:0;background:var(--accent);color:#fff;font-weight:700;border-radius:12px;
+  min-height:48px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  text-decoration:none;cursor:pointer}
+.btn:active{background:var(--accent2)}
+.btn.clair{background:var(--doux);color:var(--accent)}
+.btn.sm{min-height:40px;padding:0 14px;font-size:14px;border-radius:10px}
+.btn[disabled]{opacity:.45}
+.btn.large{width:100%}
+.grp{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:6px 2px -6px}
+.liste{display:grid;gap:8px}
+.ligne{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#fff;
+  border:1px solid var(--line);border-radius:14px;padding:8px 12px 8px 8px;box-shadow:var(--shadow)}
+.ligne.pause{opacity:.55}
+.ligne .couv{width:38px;height:66px;border-radius:8px;background:var(--scene) center/cover;flex:none}
+.ligne .nom{flex:1;min-width:0}
+.ligne .nom b{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ligne .nom span{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap}
+.ligne > svg{color:var(--line2)}
+.zone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  border:2px dashed var(--trait);background:#faf8ff;border-radius:16px;min-height:132px;
+  color:var(--accent);font-weight:700;text-align:center;padding:16px}
+.zone svg{width:30px;height:30px}
+.zone:active{background:var(--doux)}
+/* L'avancement (envoi, tri, montage) est FIXE en bas de l'ecran : on depose
+   en haut de la page, on monte en bas, et la barre doit se voir des deux. */
+#occ{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:8;max-width:616px;margin:0 auto}
+.occ{border:1px solid var(--trait);background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 8px 30px rgba(23,18,39,.18)}
+.occ .t{display:flex;justify-content:space-between;gap:10px;font-weight:600;font-size:14px}
+.occ .t span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.barre{height:6px;background:var(--doux);border-radius:99px;overflow:hidden;margin-top:9px}
+.barre i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .25s}
+.barre.vague i{width:35% !important;animation:vague 1.2s ease-in-out infinite}
+@keyframes vague{0%{margin-left:-35%}100%{margin-left:100%}}
+.partie{display:grid;grid-template-columns:104px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.partie:first-of-type{border-top:0;padding-top:4px}
+.partie .vid{display:grid;gap:6px;align-content:start}
+.partie video,.partie img{width:104px;aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:var(--scene);display:block}
+.partie.seule{grid-template-columns:1fr}
+.pNom{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:700}
+.pNom b{width:22px;height:22px;border-radius:99px;background:var(--accent);color:#fff;font-size:12px;display:grid;place-items:center}
+.pTxt{margin-top:6px;color:var(--txt);font-size:14px}
+.pDit{margin-top:6px;border-left:3px solid var(--trait);padding-left:9px;color:var(--dim);font-size:14px;font-style:italic}
+.pEcran{margin-top:8px;display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+.pEcran span{background:var(--scene);color:#fff;font-weight:600;font-size:13px;border-radius:7px;padding:5px 8px}
+.partie .btn{margin-top:10px}
+.etapes{display:flex;flex-wrap:wrap;gap:6px;padding-top:10px;border-top:1px solid var(--line)}
+.etapes span{background:var(--scene);color:#fff;font-size:12px;font-weight:600;border-radius:7px;padding:4px 8px}
+.pied{display:flex;gap:10px;align-items:center;margin-top:12px}
+.compte{display:flex;align-items:center;border:1px solid var(--line2);border-radius:12px;overflow:hidden;flex:none}
+.compte button{border:0;background:#fff;width:44px;height:48px;font-size:20px;font-weight:700;color:var(--accent)}
+.compte b{min-width:34px;text-align:center}
+.alerte{color:var(--warn);font-size:13px;font-weight:600;margin-top:8px}
+.vids{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.vidc{display:grid;gap:6px}
+.vidc video{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:12px;background:var(--scene);display:block}
+.vidc .btn{width:100%}
+.vidc small{color:var(--dim);font-size:12px;text-align:center}
+.prise{display:grid;grid-template-columns:112px 1fr;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.prise video,.prise .rien{width:112px;aspect-ratio:9/16;border-radius:12px;background:var(--scene);object-fit:cover;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:600;text-align:center}
+.prise .inf{min-width:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.prise .inf b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Les formulaires : nouvelle campagne, nouvelle serie, exemple, precisions. */
+.haut .plus{border:0;background:var(--accent);color:#fff;width:40px;height:40px;border-radius:12px;
+  display:grid;place-items:center;flex:none}
+.champ{display:grid;gap:6px;margin-top:12px}
+.champ:first-child{margin-top:0}
+.champ > span{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--dim)}
+.champ input[type=text],.champ input[type=url],.champ textarea,.lien{width:100%;border:1px solid var(--line2);
+  border-radius:12px;padding:12px;background:#fff;outline:none;font-size:16px;resize:vertical}
+.champ input:focus,.champ textarea:focus,.lien:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--doux)}
+.lien{margin-top:8px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--doux);border-radius:12px;padding:4px}
+.seg button{border:0;background:none;border-radius:9px;min-height:42px;font-weight:700;color:var(--accent)}
+.seg button.on{background:#fff;box-shadow:var(--shadow);color:var(--txt)}
+.repli{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;border:1px solid var(--line);
+  background:#fff;border-radius:14px;padding:0 14px;font-weight:700;color:var(--dim);box-shadow:var(--shadow);text-align:left}
+.repli i{margin-left:auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
+  transform:rotate(-45deg);transition:transform .15s}
+.repli.ouvert i{transform:rotate(45deg)}
+.ajout{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;
+  border:1.5px dashed var(--trait);background:none;border-radius:14px;color:var(--accent);font-weight:700}
+.zone.petite{min-height:92px}
+.exVid{display:grid;grid-template-columns:104px 1fr;gap:12px;align-items:start;margin-top:4px}
+.exVid video{width:104px;aspect-ratio:9/16;object-fit:cover;border-radius:10px;background:var(--scene);display:block}
+.exVid .col{display:flex;flex-direction:column;gap:8px;align-items:flex-start;min-width:0}
+.exVid a{color:var(--accent);font-size:13px;overflow-wrap:anywhere}
+.dit{margin-top:12px;border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px;font-size:14px}
+.dit ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.dit .laisse{color:var(--warn)}
+.dit .manque{color:var(--dim);font-style:italic}
+.dit .src{font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+.code{max-width:340px;margin:18vh auto 0;padding:0 22px;display:grid;gap:14px;text-align:center}
+.code input{width:100%;height:60px;border:1px solid var(--line2);border-radius:14px;text-align:center;
+  font-size:28px;font-weight:700;letter-spacing:.3em;outline:none;background:#fff}
+.code input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--doux)}
+.code .err{color:var(--bad);font-weight:600;min-height:20px;font-size:14px}
+.rienIci{color:var(--dim);text-align:center;padding:26px 0}
+.charge{display:grid;place-items:center;padding:60px 0}
+.charge i{width:28px;height:28px;border-radius:99px;border:3px solid var(--doux);border-top-color:var(--accent);animation:tourne .8s linear infinite}
+@keyframes tourne{to{transform:rotate(360deg)}}
+.panne{margin:40px 18px;padding:14px;border:1px solid var(--bad);border-radius:12px;color:var(--bad);font-size:13px;overflow-wrap:anywhere}
+#toast{position:fixed;left:14px;right:14px;top:calc(70px + env(safe-area-inset-top));z-index:9;
+  background:var(--txt);color:#fff;border-radius:12px;padding:12px 14px;font-weight:600;font-size:14px;
+  box-shadow:0 8px 30px rgba(23,18,39,.25);text-align:center}
+#toast.mal{background:var(--bad)}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+
+/* ==================================================================
+   VERRE MAUVE (02/12) — le même thème que l'ordinateur (voir le bloc
+   « THEME VERRE MAUVE » de index.html), en fin de feuille pour passer
+   devant. Sauvegarde : web/telephone.html.bak-avant-verre. Le verre au
+   premier niveau seulement (cartes, lignes de la liste, barre du haut,
+   barre d'avancement) ; dans une carte, rien n'est une boîte. Flou un
+   peu plus léger que sur l'ordinateur : un iPhone redessine le flou à
+   chaque image du défilement.
+   ================================================================== */
+:root{--line:rgba(109,40,217,.12);--line2:rgba(109,40,217,.22);--doux:rgba(124,58,237,.13);
+  --trait:rgba(124,58,237,.30);--txt:#1d1436;--dim:#5a5078;--accent:#6d28d9;
+  --verre:linear-gradient(140deg,rgba(255,255,255,.68),rgba(255,255,255,.38) 55%,rgba(255,255,255,.52));
+  --verre-flou:blur(18px) saturate(165%);
+  --shadow:inset 0 1px 0 rgba(255,255,255,.95),inset 0 0 0 1px rgba(255,255,255,.3),
+    inset 0 -12px 24px -20px rgba(109,40,217,.28),0 16px 36px -24px rgba(76,29,149,.42)}
+body{background:#efe9fc}
+body::before{background-image:none;background:
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'%3E%3Cdefs%3E%3ClinearGradient id='a' x1='0' x2='1'%3E%3Cstop offset='0' stop-color='%236d28d9'/%3E%3Cstop offset='.45' stop-color='%23a78bfa'/%3E%3Cstop offset='1' stop-color='%237c3aed'/%3E%3C/linearGradient%3E%3Cfilter id='f' x='-20%25' y='-50%25' width='140%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='22'/%3E%3C/filter%3E%3Cfilter id='g' x='-20%25' y='-50%25' width='140%25' height='200%25'%3E%3CfeGaussianBlur stdDeviation='6'/%3E%3C/filter%3E%3C/defs%3E%3Cpath d='M-150 660 C 260 420 560 860 980 600 S 1480 300 1780 470' stroke='url(%23a)' stroke-width='150' fill='none' opacity='.78' filter='url(%23f)'/%3E%3Cpath d='M-150 720 C 300 520 620 900 1030 660 S 1500 400 1780 540' stroke='%23ffffff' stroke-width='22' fill='none' opacity='.85' filter='url(%23g)'/%3E%3Cpath d='M-150 300 C 200 180 520 420 900 260 S 1400 80 1780 200' stroke='%23c4b5fd' stroke-width='90' fill='none' opacity='.55' filter='url(%23f)'/%3E%3C/svg%3E") center/cover no-repeat,
+  radial-gradient(500px 420px at 10% 4%, rgba(196,181,253,.55), transparent 70%),
+  radial-gradient(500px 420px at 95% 96%, rgba(167,139,250,.40), transparent 70%),
+  linear-gradient(160deg,#f6f2ff 0%,#ece5fd 50%,#e9e1fc 100%)}
+.carte,.ligne,.repli,.occ{background:var(--verre);border:1px solid rgba(255,255,255,.8);
+  box-shadow:var(--shadow);-webkit-backdrop-filter:var(--verre-flou);backdrop-filter:var(--verre-flou)}
+.carte{border-radius:22px}
+.ligne,.repli,.occ{border-radius:18px}
+.haut{background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.5));
+  border-bottom:1px solid rgba(255,255,255,.8);
+  -webkit-backdrop-filter:var(--verre-flou);backdrop-filter:var(--verre-flou);
+  box-shadow:0 10px 30px -24px rgba(76,29,149,.45)}
+.haut .ret{background:rgba(255,255,255,.6);box-shadow:inset 0 1px 0 #fff;color:var(--accent)}
+.haut .plus,.btn{background:linear-gradient(180deg,#7c3aed,#5b21b6);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 8px 18px -10px rgba(91,33,182,.7)}
+.btn:active{background:linear-gradient(180deg,#6d28d9,#4c1d95)}
+.btn.clair{background:rgba(255,255,255,.62);color:var(--accent);
+  box-shadow:inset 0 1px 0 #fff,0 4px 12px -8px rgba(76,29,149,.35)}
+.btn[disabled]{opacity:.5}
+.zone,.ajout{background:rgba(255,255,255,.3);border-color:rgba(124,58,237,.32)}
+.zone:active{background:rgba(255,255,255,.55)}
+.champ input[type=text],.champ input[type=url],.champ textarea,.lien,.code input{
+  background:rgba(255,255,255,.58);border:1px solid rgba(255,255,255,.88);
+  box-shadow:inset 0 1px 3px rgba(76,29,149,.12)}
+.champ input:focus,.champ textarea:focus,.lien:focus,.code input:focus{background:rgba(255,255,255,.85);
+  border-color:#a78bfa;box-shadow:0 0 0 3px rgba(124,58,237,.2)}
+.seg{background:rgba(255,255,255,.4);box-shadow:inset 0 1px 3px rgba(76,29,149,.10)}
+.seg button.on{background:linear-gradient(180deg,#7c3aed,#5b21b6);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+.compte{border-color:rgba(255,255,255,.88);background:rgba(255,255,255,.5)}
+.compte button{background:transparent}
+.ligne > svg{color:var(--accent)}
+.pNom b{background:linear-gradient(180deg,#7c3aed,#5b21b6)}
+.num{background:rgba(124,58,237,.13)}
+.barre{background:rgba(124,58,237,.14)}
+.barre i{background:linear-gradient(90deg,#7c3aed,#a78bfa)}
+#toast{background:rgba(29,20,54,.88);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.charge i{border-color:rgba(124,58,237,.15);border-top-color:var(--accent)}
+</style>
+</head>
+<body>
+<div id="app"><div class="haut"><div class="tit"><b>Le plateau</b></div></div><div class="charge"><i></i></div></div>
+<div id="occ" hidden></div>
+<div id="toast" hidden></div>
+<script>
+/* UNE PANNE SE DIT. Un script qui casse laissait un ecran blanc, sans rien
+   pour savoir quoi : l'erreur s'affiche et part au journal de l'ordinateur
+   (`/t/diag`). Ce bloc est a part et ecrit a l'ancienne, pour tourner meme
+   sur un telephone qui refuserait le script principal. */
+function panne(m){
+  try{
+    var a = document.getElementById('app');
+    if(a && !a.querySelector('.ligne, .carte, .code')) a.innerHTML = '<div class="panne"></div>', a.firstChild.textContent = m;
+    var x = new XMLHttpRequest(); x.open('POST', '/t/diag'); x.send(String(m).slice(0, 380));
+  }catch(e){}
+}
+window.onerror = function(m, f, l, c){ panne(m + ' (ligne ' + l + ':' + c + ')'); };
+window.onunhandledrejection = function(e){ var r = e && e.reason; panne('promesse : ' + (r && (r.stack || r.message) || r)); };
+</script>
+<script>
+'use strict';
+/* Les icones sont des SVG en ligne, jamais d'emoji (regle du plateau).
+   Ici chaque <svg> a SA taille par la feuille de style. */
+const ICO = {
+  ret: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  suiv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+  depot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  garde: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12"/><path d="M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>',
+};
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const enc = encodeURIComponent;
+const pause = ms => new Promise(r => setTimeout(r, ms));
+
+let L = [];          // les series
+let C = null;        // la serie ouverte
+let OCC = null;      // {txt, pct} : un envoi ou un montage en cours, sinon null
+let N = 5;           // combien de videos monter (repurposable)
+let SUIVI = 0;       // numero du suivi en cours : un seul a la fois
+let CAMPS = [];      // les campagnes : identifiant et nom, rien d'autre
+let CLAUDE = 0;      // Claude est-il branche sur l'ordinateur ?
+let MODE = 'remix';  // le mode choisi dans « Nouvelle serie »
+const DIT = {};      // par serie : la derniere reponse du monteur
+const BROUILLON = {}; // par serie : ce qu'on est en train d'ecrire au monteur
+
+let toastT = 0;
+function toast(msg, mal){
+  if(!msg) return;
+  const t = $('#toast');
+  t.textContent = msg; t.className = mal ? 'mal' : ''; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, mal ? 5200 : 2600);
+}
+
+async function api(methode, url, corps, delai){
+  let r;
+  // 25 s sans reponse : l'ordinateur dort ou le wifi a change. Plus long
+  // pour ce qui decoupe des extraits ou cree une campagne entiere.
+  const ctl = new AbortController(), minuterie = setTimeout(() => ctl.abort(), delai || 25000);
+  try{
+    r = await fetch(url, {method: methode, credentials: 'same-origin', signal: ctl.signal,
+      headers: corps ? {'Content-Type': 'application/json'} : {},
+      body: corps ? JSON.stringify(corps) : undefined});
+  }catch(e){ throw new Error('Ordinateur injoignable'); }
+  finally{ clearTimeout(minuterie); }
+  let j = {};
+  try{ j = await r.json(); }catch(e){}
+  if(r.status === 401){ ecranCode(); throw new Error(''); }
+  if(!r.ok) throw new Error(j.error || ('Erreur ' + r.status));
+  return j;
+}
+
+/* Un fichier part tel quel, comme corps de la requete (pas de formulaire) :
+   c'est ce que la route du plateau attend, et une video d'iPhone de 300 Mo
+   n'est jamais chargee en memoire. */
+function envoyer(methode, url, f, suivi){
+  return new Promise((ok, non) => {
+    const x = new XMLHttpRequest();
+    x.open(methode, url);
+    x.upload.onprogress = e => { if(e.lengthComputable && suivi) suivi(e.loaded / e.total); };
+    x.onload = () => {
+      let j = {};
+      try{ j = JSON.parse(x.responseText); }catch(e){}
+      if(x.status === 401){ ecranCode(); return non(new Error('')); }
+      x.status < 400 ? ok(j) : non(new Error(j.error || (f.name + ' : échec')));
+    };
+    x.onerror = () => non(new Error(f.name + ' : connexion perdue'));
+    x.send(f);
+  });
+}
+
+/* ---------------- l'entree ---------------- */
+function ecranCode(err){
+  C = null; SUIVI++; occ(null);
+  $('#app').innerHTML = `<form class="code" onsubmit="event.preventDefault(); entrer(this.c.value)">
+    <h1>Le plateau</h1>
+    <input name="c" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······" aria-label="Code d'entrée">
+    <button class="btn large">Entrer</button>
+    <div class="err">${esc(err || '')}</div>
+  </form>`;
+  const i = $('.code input'); if(i) i.focus();
+}
+async function entrer(code){
+  try{
+    const r = await fetch('/t/entrer', {method: 'POST', credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({code})});
+    const j = await r.json().catch(() => ({}));
+    if(!r.ok) return ecranCode(j.error || 'Code refusé');
+  }catch(e){ return ecranCode('Ordinateur injoignable'); }
+  route();
+}
+
+/* ---------------- l'accueil ---------------- */
+const CHARGE = '<div class="charge"><i></i></div>';
+async function accueil(){
+  C = null; SUIVI++; occ(null);
+  if(!$('.ligne, .ajout')) $('#app').innerHTML = `<div class="haut"><div class="tit"><b>Le plateau</b></div></div>${CHARGE}`;
+  try{
+    const r = await api('GET', '/t/series');
+    L = r.series; CAMPS = r.campagnes || []; CLAUDE = r.claude;
+  }
+  catch(e){
+    // Pas de liste : on le DIT a l'ecran, avec de quoi reessayer.
+    if(e.message) $('#app').innerHTML = `<div class="haut"><div class="tit"><b>Le plateau</b></div></div>
+      <div class="page"><div class="rienIci">${esc(e.message)}</div><button class="btn large" onclick="route()">Réessayer</button></div>`;
+    return;
+  }
+  peindreAccueil();
+  window.scrollTo(0, 0);
+}
+/* L'accueil se REPEINT sans redemander la liste ni remonter en haut :
+   c'est ce que fait le repli des campagnes en pause, tout en bas. */
+function peindreAccueil(){
+  const tete = `<div class="haut"><div class="tit"><b>Le plateau</b></div>
+    <button class="plus" onclick="location.hash='nc'" aria-label="Nouvelle campagne">${ICO.plus}</button></div>`;
+  const ligne = s => `<button class="ligne${s.pause ? ' pause' : ''}" onclick="location.hash='s/${s.id}'">
+      <span class="couv"${s.cover ? ` style="background-image:url('/t/vignette/${s.id}/${enc(s.cover + '.jpg')}')"` : ''}></span>
+      <span class="nom"><b>${esc(s.nom)}</b>
+        <span>${s.mode === 'spot' ? '<i class="num">On the spot</i>' : `<i class="num${s.clips ? '' : ' vide'}">${s.clips} clip${s.clips > 1 ? 's' : ''}</i>`}
+        ${s.videos ? `<i class="num">${s.videos} vidéo${s.videos > 1 ? 's' : ''}</i>` : ''}</span></span>
+      ${ICO.suiv}</button>`;
+  // Par CAMPAGNE, et une campagne sans serie est la aussi : c'est celle
+  // qu'on vient de creer. Celles en pause en bas, comme sur l'ordinateur.
+  const actives = CAMPS.filter(c => !c.pause), enPause = CAMPS.filter(c => c.pause);
+  const groupe = c => `<div class="grp">${esc(c.nom)}</div>
+    <div class="liste">${L.filter(s => s.campagne_id === c.id).map(ligne).join('')}
+      <button class="ajout" onclick="location.hash='ns/${c.id}'">${ICO.plus} Série</button></div>`;
+  const seules = L.filter(s => !s.campagne_id);
+  // LES CAMPAGNES EN PAUSE SE REPLIENT, comme sur l'ordinateur : une seule
+  // ligne « En pause · N », fermee par defaut.
+  const ouvert = pauseOuvert();
+  $('#app').innerHTML = `${tete}<div class="page">
+    ${actives.map(groupe).join('')}
+    ${seules.length ? `<div class="grp">Sans campagne</div><div class="liste">${seules.map(ligne).join('')}</div>` : ''}
+    ${enPause.length ? `<button class="repli${ouvert ? ' ouvert' : ''}" onclick="pauseBascule()" aria-expanded="${ouvert}">
+        <span>En pause</span><b class="num">${enPause.length}</b><i></i></button>
+      ${ouvert ? enPause.map(c => `<div class="grp">${esc(c.nom)}</div>
+        <div class="liste">${L.filter(s => s.campagne_id === c.id).map(ligne).join('') || '<div class="rienIci" style="padding:8px 0">Aucune série</div>'}</div>`).join('') : ''}` : ''}
+    ${!CAMPS.length && !L.length ? '<div class="rienIci">Aucune campagne</div>' : ''}
+  </div>`;
+}
+
+function pauseOuvert(){ try{ return localStorage.getItem('pauseOuvert') === '1'; }catch(e){ return false; } }
+function pauseBascule(){
+  try{ localStorage.setItem('pauseOuvert', pauseOuvert() ? '0' : '1'); }catch(e){}
+  peindreAccueil();
+}
+
+/* ---------------- creer : une campagne, une serie ---------------- */
+function tetePage(titre, retour){
+  return `<div class="haut"><button class="ret" onclick="location.hash='${retour || ''}'" aria-label="Retour">${ICO.ret}</button>
+    <div class="tit"><b>${esc(titre)}</b></div></div>`;
+}
+function ecranCampagne(){
+  C = null; SUIVI++;
+  $('#app').innerHTML = `${tetePage('Nouvelle campagne')}<div class="page"><div class="carte">
+    <label class="champ"><span>Nom</span><input type="text" id="ncNom" autocomplete="off"></label>
+    ${CLAUDE ? `<label class="champ"><span>Brief</span><textarea id="ncBrief" rows="5" placeholder="Texte du brief, ou son lien"></textarea></label>
+    <div class="champ"><span>Vidéo exemple</span>
+      <label class="zone petite" id="ncZone">${ICO.depot}<span id="ncFichier">Déposer la vidéo</span>
+        <input type="file" id="ncVideo" accept="video/*" onchange="$('#ncFichier').textContent = this.files[0] ? this.files[0].name : 'Déposer la vidéo'"></label>
+      <input class="lien" type="url" id="ncLien" placeholder="ou un lien Instagram, TikTok…" autocomplete="off"></div>` : ''}
+    <div class="pied"><button class="btn large" data-libre onclick="creerCampagne()">Créer</button></div>
+  </div></div>`;
+  window.scrollTo(0, 0);
+}
+/* Un nom seul : la campagne existe tout de suite. Un brief ou une video
+   exemple : Claude monte la campagne ET sa serie, et on arrive dedans. */
+async function creerCampagne(){
+  if(OCC) return;
+  const nom = $('#ncNom').value.trim();
+  const brief = ($('#ncBrief') || {value: ''}).value.trim();
+  const lien = ($('#ncLien') || {value: ''}).value.trim();
+  const f = ($('#ncVideo') || {files: []}).files[0];
+  try{
+    if(!brief && !lien && !f){
+      if(!nom) return toast('Donne un nom', true);
+      await api('POST', '/t/campagne', {nom});
+      location.hash = '';
+      return;
+    }
+    const fichier = await exempleArrive(f, lien);
+    const estLien = /^https?:\/\/\S+$/.test(brief);
+    const d = {brief: estLien ? '' : brief, brief_url: estLien ? brief : '', fichier};
+    occ('Claude lit le brief…');
+    const prop = await attendre((await api('POST', '/t/campagne/ia', d)).job);
+    if(nom && prop.campagne) prop.campagne.nom = nom;
+    occ('Création…');
+    const r = await api('POST', '/t/campagne/creer', {...d, proposition: prop, exemple_url: lien}, 240000);
+    occ(null);
+    location.hash = r.serie_id ? 's/' + r.serie_id : '';
+  }catch(e){ occ(null); if(e.message) toast(e.message, true); }
+}
+function segMode(){
+  return [['remix', 'Repurposable'], ['spot', 'Montage on the spot']].map(([v, t]) =>
+    `<button class="${MODE === v ? 'on' : ''}" onclick="MODE='${v}'; $('#nsSeg').innerHTML = segMode()">${t}</button>`).join('');
+}
+function ecranSerie(camp){
+  C = null; SUIVI++;
+  const c = CAMPS.find(x => String(x.id) === String(camp));
+  $('#app').innerHTML = `${tetePage('Nouvelle série')}<div class="page"><div class="carte">
+    <div class="seg" id="nsSeg">${segMode()}</div>
+    <label class="champ"><span>Nom</span><input type="text" id="nsNom" autocomplete="off"></label>
+    ${c ? `<div class="champ"><span>Campagne</span><b>${esc(c.nom)}</b></div>` : ''}
+    <div class="pied"><button class="btn large" data-libre onclick="creerSerie('${c ? c.id : ''}')">Créer</button></div>
+  </div></div>`;
+  window.scrollTo(0, 0);
+}
+async function creerSerie(camp){
+  const nom = $('#nsNom').value.trim();
+  if(!nom) return toast('Donne un nom', true);
+  try{
+    const r = await api('POST', '/t/serie', {nom, campagne: camp, mode: MODE});
+    location.hash = 's/' + r.id;
+  }catch(e){ if(e.message) toast(e.message, true); }
+}
+
+/* ---------------- les taches de Claude ---------------- */
+async function attendre(job){
+  const moi = ++SUIVI;
+  for(;;){
+    await pause(1500);
+    if(moi !== SUIVI) throw new Error('');
+    const j = await api('GET', '/t/tri/' + job);
+    if(j.status === 'running'){ if(j.message) occ(j.message); continue; }
+    if(j.status === 'error') throw new Error(j.error || 'Erreur');
+    return j.result || {};
+  }
+}
+/* La video exemple arrive jusqu'a l'ordinateur : un fichier, ou un lien
+   qu'il va chercher lui-meme. -> son nom la-bas ('' s'il n'y en a pas). */
+async function exempleArrive(f, lien){
+  if(f && f.size){
+    occ(f.name, 0);
+    return (await envoyer('POST', '/t/exemple?name=' + enc(f.name), f, x => occ(f.name, x * 100))).fichier;
+  }
+  if(lien){
+    occ('Téléchargement…');
+    return (await attendre((await api('POST', '/t/exemple/lien', {url: lien})).job)).fichier;
+  }
+  return '';
+}
+
+/* ---------------- une serie ---------------- */
+function duree(p){
+  if(p.role === 'haut') return 'moitié haute';
+  if(p.role === 'bas') return 'moitié basse';
+  if(p.complet) return 'en entier';
+  const a = +p.dur_min || 0, b = +p.dur_max || 0;
+  const f = x => String(Math.round(x * 10) / 10).replace('.', ',');
+  if(!a && !b) return '';
+  return (a && b && a !== b ? f(a) + '–' + f(b) : f(b || a)) + ' s';
+}
+const nomPartie = n => String(n).replace(/^\d+-/, '');
+const taille = o => o > 1048576 ? Math.round(o / 1048576) + ' Mo' : Math.max(1, Math.round(o / 1024)) + ' Ko';
+
+function htmlOcc(){
+  if(!OCC) return '';
+  const vague = OCC.pct == null;
+  return `<div class="occ"><div class="t"><span>${esc(OCC.txt)}</span>${vague ? '' : `<span>${Math.round(OCC.pct)} %</span>`}</div>
+    <div class="barre${vague ? ' vague' : ''}"><i style="width:${vague ? 35 : Math.round(OCC.pct)}%"></i></div></div>`;
+}
+/* Pendant un envoi ou un montage, on ne repeint QUE cette boite : repeindre
+   la page arreterait la video qu'on est en train de regarder. */
+function occ(txt, pct){
+  OCC = txt == null ? null : {txt, pct};
+  const b = $('#occ'); b.innerHTML = htmlOcc(); b.hidden = !OCC;
+  document.querySelectorAll('[data-libre]').forEach(x => { x.disabled = !!OCC; });
+}
+
+function htmlVideo(nom){
+  const src = `/t/video/${C.id}/${enc(nom)}`;
+  return `<video src="${src}" poster="/t/vignette/${C.id}/${enc(nom + '.jpg')}" controls playsinline preload="none"></video>
+    <a class="btn sm" href="${src}?dl=1" download="${esc(nom)}">${ICO.garde} Enregistrer</a>`;
+}
+
+/* LA VIDEO EXEMPLE : c'est elle qui decide du montage. Deposee (ou collee
+   en lien), Claude la lit et l'applique — rien a relire. */
+function htmlExemple(){
+  const src = `/t/extrait/${C.id}/${enc(C.exemple_fichier)}`;
+  return `<div class="carte"><h2>Vidéo exemple</h2>
+    ${!C.claude ? '<div class="alerte">Claude n\'est pas connecté sur l\'ordinateur</div>'
+    : C.exemple ? `<div class="exVid"><video src="${src}" poster="/t/extrait/${C.id}/plan-1.jpg" controls playsinline preload="none"></video>
+        <div class="col">${C.exemple_url ? `<a href="${esc(/^https?:/.test(C.exemple_url) ? C.exemple_url : '#')}" target="_blank" rel="noopener">${esc(C.exemple_url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40))}</a>` : ''}
+          <label class="btn clair sm">${ICO.depot} Changer
+            <input type="file" accept="video/*" onchange="exempleSerie(this.files[0]); this.value=''"></label></div></div>`
+    : `<label class="zone petite">${ICO.depot}<span>Déposer la vidéo exemple</span>
+        <input type="file" accept="video/*" onchange="exempleSerie(this.files[0]); this.value=''"></label>
+      <input class="lien" type="url" placeholder="ou un lien Instagram, TikTok…" autocomplete="off"
+        onkeydown="if(event.key==='Enter'){event.preventDefault(); exempleSerie(null, this.value.trim())}"
+        onpaste="setTimeout(() => exempleSerie(null, this.value.trim()), 0)">`}
+  </div>`;
+}
+/* LES PRECISIONS : on ecrit au monteur comme a quelqu'un. Il fait tout de
+   suite ce qui touche au montage de cette serie ; ce qui part en ligne ou
+   touche au deal reste a faire sur l'ordinateur, et il le dit. */
+function htmlPrecisions(){
+  if(!C.claude) return '';
+  const d = DIT[C.id], spot = C.mode === 'spot';
+  const txt = BROUILLON[C.id] != null ? BROUILLON[C.id] : (spot ? C.notes : '');
+  return `<div class="carte"><h2>Précisions pour le monteur</h2>
+    <div class="champ"><textarea rows="3" id="preTxt" oninput="BROUILLON['${C.id}'] = this.value"
+      placeholder="${spot ? 'Ce que le monteur doit savoir à chaque prise' : 'Dans le hook, alterne entre…'}">${esc(txt)}</textarea></div>
+    <div class="pied"><button class="btn large" data-libre onclick="dire()" ${OCC ? 'disabled' : ''}>${spot ? 'Appliquer' : 'Envoyer'}</button></div>
+    ${d ? `<div class="dit">${d.reponse ? `<div>${esc(d.reponse)}</div>` : ''}
+      ${d.faits.length ? `<ul>${d.faits.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${d.laisses.length ? `<div class="laisse">À faire sur l'ordinateur :</div><ul class="laisse">${d.laisses.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${d.manque ? `<div class="manque">${esc(d.manque)}</div>` : ''}
+      ${C.annulable && d.annulable ? `<button class="btn clair sm" data-libre onclick="annulerDit()">Annuler</button>` : ''}</div>` : ''}
+  </div>`;
+}
+
+/* UNE QUESTION SUR LA CAMPAGNE : la reponse vient du brief et du contrat,
+   lus ensemble sur l'ordinateur, avec le passage cite. */
+const QCAMP = {};       // par campagne : {q, r, posee, hist}
+function htmlQuestion(){
+  if(!C.claude || !C.campagne_id) return '';
+  const e = QCAMP[C.campagne_id] || {}, r = e.r;
+  const OU = {brief: 'Brief', contrat: 'Contrat', fiche: 'Fiche'};
+  return `<div class="carte"><h2>Question sur la campagne</h2>
+    <div class="champ"><textarea rows="2" id="qTxt" placeholder="Combien je suis payé ? Qu'est-ce que j'ai pas le droit de dire ?"
+      oninput="(QCAMP[${C.campagne_id}] = QCAMP[${C.campagne_id}] || {}).q = this.value">${esc(e.q || '')}</textarea></div>
+    <div class="pied"><button class="btn large" data-libre onclick="question()" ${OCC ? 'disabled' : ''}>Demander</button></div>
+    ${r ? `<div class="dit"><div class="manque">${esc(e.posee || '')}</div>
+      <div>${esc(r.reponse).replace(/\n/g, '<br>')}</div>
+      ${r.douteux ? '<div class="laisse">Passage non retrouvé mot pour mot dans les documents</div>' : ''}
+      ${(r.sources || []).map(x => `<div class="src"><b class="num">${OU[x.ou] || esc(x.ou)}</b> <i>${esc(x.extrait)}</i></div>`).join('')}
+      <button class="btn clair sm" style="justify-self:end" onclick="delete QCAMP[${C.campagne_id}]; peindre()">OK</button></div>` : ''}
+  </div>`;
+}
+async function question(){
+  if(OCC || !C || !C.campagne_id) return;
+  const cid = C.campagne_id, sid = C.id, e = QCAMP[cid] = QCAMP[cid] || {};
+  const q = (($('#qTxt') || {}).value || '').trim();
+  if(!q) return;
+  occ('Claude lit le brief et le contrat…');
+  try{
+    e.r = await api('POST', `/t/campagne/${cid}/question`, {question: q, historique: e.hist || []}, 200000);
+    e.posee = q; e.q = '';
+    e.hist = [...(e.hist || []), {qui: 'moi', texte: q}, {qui: 'toi', texte: e.r.reponse}].slice(-6);
+  }catch(err){ if(err.message) toast(err.message, true); }
+  occ(null);
+  if(C && C.id === sid) peindre();
+}
+
+function htmlSpot(){
+  const P = C.prises.slice().reverse();
+  return `${htmlExemple()}${htmlPrecisions()}<div class="carte">
+    <label class="zone">${ICO.depot}<span>Déposer la prise</span>
+      <input type="file" accept="video/*" multiple onchange="deposerPrises([...this.files]); this.value=''"></label>
+    ${P.map(x => `<div class="prise">
+      ${x.video ? `<video src="/t/video/${C.id}/${enc(x.video)}" poster="/t/vignette/${C.id}/${enc(x.video + '.jpg')}" controls playsinline preload="none"></video>`
+                : `<div class="rien">${x.attente ? 'En attente' : 'Vidéo supprimée'}</div>`}
+      <div class="inf"><b>${esc(x.clip)}</b>
+        ${x.retire ? `<span class="num">${x.retire} reprise${x.retire > 1 ? 's' : ''} retirée${x.retire > 1 ? 's' : ''}</span>` : ''}
+        ${x.video ? `<a class="btn sm" href="/t/video/${C.id}/${enc(x.video)}?dl=1" download="${esc(x.video)}">${ICO.garde} Enregistrer</a>` : ''}
+      </div></div>`).join('')}
+    ${C.prises.some(x => x.attente) ? `<div class="pied"><button class="btn large" data-libre onclick="monter(1)" ${OCC ? 'disabled' : ''}>Monter</button></div>` : ''}
+  </div>`;
+}
+
+function htmlRemix(){
+  const extrait = n => C.extraits
+    ? `<video src="/t/extrait/${C.id}/plan-${n}.mp4" poster="/t/extrait/${C.id}/plan-${n}.jpg" controls loop playsinline preload="none"></video>`
+    : (C.exemple ? `<img src="/t/extrait/${C.id}/plan-${n}.jpg" alt="" loading="lazy">` : '');
+  // Sans exemple ni clip, les parties sont devinees : rien a recopier.
+  // Sans Claude, personne ne lira d'exemple : la partie d'attente reste
+  // visible, sinon il n'y aurait nulle part ou deposer un clip.
+  const vierge = C.claude && !C.exemple && !C.videos_n && !C.vrac && !C.parties.some(p => p.clips);
+  if(vierge) return htmlExemple();
+  return `${htmlExemple()}<div class="carte">
+    <h2>À filmer <span class="num">${C.parties.length}</span></h2>
+    ${C.parties.map((p, i) => {
+      // L'extrait de l'exemple a recopier ; sinon un clip deja filme de
+      // la partie ; sinon rien — pas de rectangle vide.
+      const vis = p.plans.map(extrait).join('')
+        || (p.apercu ? `<img src="/t/vignette/${C.id}/${enc(p.apercu + '.jpg')}" alt="" loading="lazy">` : '');
+      return `<div class="partie${vis ? '' : ' seule'}">
+      ${vis ? `<div class="vid">${vis}</div>` : ''}
+      <div>
+        <div class="pNom"><b>${i + 1}</b> ${esc(nomPartie(p.nom))}
+          ${duree(p) ? `<span class="num">${duree(p)}</span>` : ''}
+          <span class="num${p.clips ? '' : ' vide'}">${p.clips} clip${p.clips > 1 ? 's' : ''}</span>
+          ${(p.effets || []).map(t => `<span class="num">${esc(t)}</span>`).join('')}</div>
+        ${p.consigne ? `<div class="pTxt">${esc(p.consigne)}</div>` : ''}
+        ${p.script ? `<div class="pDit">${p.script.split('|').map(x => esc(x.trim())).filter(Boolean).join('<br>')}</div>` : ''}
+        ${p.textes.length ? `<div class="pEcran">${p.textes.map(t => `<span>${esc(t).replace(/\|/g, '<br>')}</span>`).join('')}</div>` : ''}
+        ${p.depot ? `<label class="btn clair sm">${ICO.depot} Déposer
+          <input type="file" accept="video/*" multiple onchange="deposerPartie('${p.id}', [...this.files]); this.value=''"></label>` : ''}
+      </div></div>`; }).join('')}
+    ${C.etapes.length ? `<div class="etapes">${C.etapes.map(t => `<span>${esc(t.replace(/\|/g, ' '))}</span>`).join('')}</div>` : ''}
+    ${C.claude ? `<div class="pied"><label class="btn large">${ICO.depot} Tout déposer
+      <input type="file" accept="video/*" multiple onchange="deposerTout([...this.files]); this.value=''"></label></div>` : ''}
+    ${C.vrac ? `<div class="alerte">${C.vrac} clip${C.vrac > 1 ? 's' : ''} pas rangé${C.vrac > 1 ? 's' : ''}</div>` : ''}
+  </div>
+  ${htmlPrecisions()}
+  <div class="carte">
+    <h2>Vidéos ${C.videos_n ? `<span class="num">${C.videos_n}</span>` : ''}</h2>
+    ${C.manque.length ? `<div class="alerte">Rien à monter dans : ${C.manque.map(n => esc(nomPartie(n))).join(', ')}</div>` : ''}
+    <div class="pied">
+      <div class="compte"><button onclick="compte(-1)" aria-label="Moins">−</button><b id="n">${N}</b><button onclick="compte(1)" aria-label="Plus">+</button></div>
+      <button class="btn large" data-libre onclick="monter(N)" ${OCC || C.manque.length ? 'disabled' : ''}>Monter</button>
+    </div>
+    ${C.videos.length ? `<div class="vids">${C.videos.map(v => `<div class="vidc">${htmlVideo(v.nom)}
+      <small>${String(v.duree).replace('.', ',')} s · ${taille(v.taille)}</small></div>`).join('')}</div>` : ''}
+  </div>`;
+}
+
+function peindre(){
+  if(!C) return;
+  $('#app').innerHTML = `<div class="haut">
+    <button class="ret" onclick="location.hash=''" aria-label="Retour">${ICO.ret}</button>
+    <div class="tit"><b>${esc(C.nom)}</b>${C.campagne ? `<small>${esc(C.campagne)}</small>` : ''}</div>
+  </div>
+  <div class="page">${C.mode === 'spot' ? htmlSpot() : htmlRemix()}${htmlQuestion()}</div>`;
+}
+function compte(d){ N = Math.max(1, Math.min(50, N + d)); const b = $('#n'); if(b) b.textContent = N; }
+
+async function ouvrir(id, garder){
+  let c;
+  if(!garder && !(C && C.id === id)) $('#app').innerHTML = `<div class="haut">
+    <button class="ret" onclick="location.hash=''" aria-label="Retour">${ICO.ret}</button><div class="tit"></div></div>${CHARGE}`;
+  try{ c = await api('GET', '/t/serie/' + id); }catch(e){ if(e.message){ toast(e.message, true); location.hash = ''; } return; }
+  if(location.hash.slice(1) !== 's/' + id) return;      // on est reparti entre-temps
+  C = c;
+  // Une autre serie : le suivi de la precedente s'arrete (SUIVI), sinon sa
+  // barre continuerait de s'ecrire ici.
+  if(!garder){ SUIVI++; occ(null); window.scrollTo(0, 0); }
+  peindre();
+  // Un montage lance de l'ordinateur (ou avant un rechargement) se suit aussi.
+  if(C.job && !OCC) suivre(C.job.id);
+}
+async function recharger(){ if(C) await ouvrir(C.id, true); }
+
+/* ---------------- deposer, trier, monter ---------------- */
+async function lot(files, url, methode){
+  files = files.filter(f => f && f.size);
+  let ok = 0;
+  for(let i = 0; i < files.length; i++){
+    const f = files[i], tete = files.length > 1 ? `${i + 1}/${files.length} · ` : '';
+    occ(tete + f.name, 0);
+    try{ await envoyer(methode, url(f), f, x => occ(tete + f.name, x * 100)); ok++; }
+    catch(e){ toast(e.message, true); }
+  }
+  return ok;
+}
+async function deposerPrises(files){
+  if(OCC || !C) return;
+  const id = C.id;
+  const ok = await lot(files, f => `/t/serie/${id}/clip?slot=${C.prise_slot}&name=${enc(f.name)}`, 'PUT');
+  occ(null);
+  if(!C || C.id !== id) return;
+  await recharger();
+  // Deposer, c'est demander le montage : rien d'autre a toucher.
+  if(ok) monter(1);
+}
+async function deposerPartie(sid, files){
+  if(OCC || !C) return;
+  const id = C.id;
+  const ok = await lot(files, f => `/t/serie/${id}/clip?slot=${sid}&name=${enc(f.name)}`, 'PUT');
+  occ(null);
+  if(ok) toast(ok + ' clip' + (ok > 1 ? 's' : '') + ' déposé' + (ok > 1 ? 's' : ''));
+  if(C && C.id === id) recharger();
+}
+async function deposerTout(files){
+  if(OCC || !C) return;
+  const id = C.id;
+  const ok = await lot(files, f => `/t/serie/${id}/vrac?name=${enc(f.name)}`, 'POST');
+  if(!ok){ occ(null); return; }
+  const moi = ++SUIVI;
+  occ('Tri…');
+  try{
+    const r = await api('POST', `/t/serie/${id}/trier`);
+    for(;;){
+      await pause(1500);
+      if(moi !== SUIVI) return;
+      const j = await api('GET', '/t/tri/' + r.job);
+      if(j.status === 'running'){ occ(j.message || 'Tri…'); continue; }
+      if(j.status === 'error') throw new Error(j.error || 'Tri échoué');
+      const res = j.result || {};
+      const a = (res.ranges || []).length, b = (res.restes || []).length;
+      toast(`${a} rangé${a > 1 ? 's' : ''}` + (b ? ` · ${b} en attente` : ''));
+      break;
+    }
+  }catch(e){ if(e.message) toast(e.message, true); }
+  occ(null);
+  if(C && C.id === id) recharger();
+}
+async function exempleSerie(f, lien){
+  if(OCC || !C || (!f && !lien)) return;
+  if(f && !f.size) return toast('« ' + f.name + ' » est vide', true);
+  const id = C.id, spot = C.mode === 'spot';
+  try{
+    const fichier = await exempleArrive(f, lien);
+    occ('Claude regarde la vidéo…');
+    if(spot){
+      DIT[id] = await attendre((await api('POST', `/t/serie/${id}/gabarit`, {fichier, exemple_url: lien || ''})).job);
+    }else{
+      const prop = await attendre((await api('POST', `/t/serie/${id}/exemple`, {fichier})).job);
+      occ('Découpe des extraits…');
+      await api('POST', `/t/serie/${id}/exemple/appliquer`, {proposition: prop, fichier, exemple_url: lien || ''}, 240000);
+    }
+  }catch(e){ if(e.message) toast(e.message, true); }
+  occ(null);
+  if(C && C.id === id) recharger();
+}
+async function dire(){
+  if(OCC || !C) return;
+  const id = C.id, texte = ($('#preTxt') || {value: ''}).value.trim();
+  if(!texte && C.mode !== 'spot') return;
+  occ('Claude regarde le montage…');
+  let r = null;
+  try{
+    r = await attendre((await api('POST', `/t/serie/${id}/dire`, {texte})).job);
+    DIT[id] = r;
+    if(C.mode !== 'spot') delete BROUILLON[id];
+  }catch(e){ if(e.message) toast(e.message, true); }
+  occ(null);
+  if(C && C.id === id){
+    await recharger();
+    // « exporte-m'en une » : le monteur l'a demande, le telephone le lance.
+    if(r && r.generer) monter(r.generer);
+  }
+}
+async function annulerDit(){
+  if(OCC || !C) return;
+  const id = C.id;
+  try{ await api('POST', `/t/serie/${id}/annuler`); delete DIT[id]; toast('Annulé'); }
+  catch(e){ if(e.message) toast(e.message, true); }
+  if(C && C.id === id) recharger();
+}
+async function monter(n){
+  if(OCC || !C) return;
+  try{
+    const r = await api('POST', `/t/serie/${C.id}/monter`, {count: n});
+    suivre(r.job);
+  }catch(e){ if(e.message) toast(e.message, true); }
+}
+async function suivre(jid){
+  const moi = ++SUIVI, id = C && C.id;
+  occ('Montage…');
+  for(;;){
+    let j;
+    try{ j = await api('GET', '/t/job/' + jid); }catch(e){ break; }
+    if(moi !== SUIVI) return;
+    if(j.status === 'running'){
+      // Une seule video : pas de pourcentage, « 0/1 » ne dit rien.
+      occ(j.message || 'Montage…', j.total > 1 ? j.done / j.total * 100 : null);
+      await pause(1000);
+      continue;
+    }
+    if(j.status === 'error') toast(j.error || 'Montage échoué', true);
+    else if((j.made || []).length) toast(j.made.length + ' vidéo' + (j.made.length > 1 ? 's' : '') + ' prête' + (j.made.length > 1 ? 's' : ''));
+    break;
+  }
+  occ(null);
+  if(C && C.id === id) recharger();
+}
+
+/* ---------------- l'aiguillage ---------------- */
+async function route(){
+  let h = location.hash.slice(1);
+  // Le QR de l'ordinateur porte le code dans le fragment : on entre avec,
+  // puis on l'efface de l'adresse (et de l'historique).
+  if(/^\d{6}$/.test(h)){
+    history.replaceState(null, '', location.pathname);
+    let moi = {};
+    try{ moi = await (await fetch('/t/moi', {credentials: 'same-origin'})).json(); }catch(e){}
+    if(!moi.ok) return entrer(h);
+    h = '';
+  }
+  const m = /^s\/([a-z0-9-]+)$/.exec(h);
+  if(m) return ouvrir(m[1]);
+  // Les deux ecrans de creation ont besoin de la liste des campagnes : si
+  // on y arrive directement (page rechargee), on repasse par l'accueil.
+  if(h === 'nc' || /^ns\/\d*$/.test(h)){
+    if(!CAMPS.length && !L.length){ try{ const r = await api('GET', '/t/series'); L = r.series; CAMPS = r.campagnes || []; CLAUDE = r.claude; }catch(e){ return; } }
+    occ(null);
+    return h === 'nc' ? ecranCampagne() : ecranSerie(h.slice(3));
+  }
+  accueil();
+}
+window.addEventListener('hashchange', route);
+// Revenir sur la page (telephone deverrouille) : l'etat a pu changer.
+// Posee sur l'ecran d'accueil, la page n'a plus de bouton « recharger » :
+// l'accueil se relit aussi (une serie creee entre-temps sur l'ordinateur).
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden || OCC) return;
+  // En train d'ecrire au monteur : on ne repeint pas sous ses doigts.
+  if(document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName)) return;
+  if(C) recharger();
+  else if($('.ligne, .rienIci, .ajout, .repli')){
+    // L'accueil se relit SANS remonter en haut de la page.
+    const y = window.scrollY;
+    accueil().then(() => window.scrollTo(0, y));
+  }
+});
+route();
+</script>
+</body>
+</html>
