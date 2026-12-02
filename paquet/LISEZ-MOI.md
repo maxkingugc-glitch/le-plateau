@@ -13,3 +13,22 @@
 - `app/reseau.py` : ceinture de sécurité dans le code (connexions directes hors boucle locale refusées).
 - Retirés volontairement : le code d'accès (`garde.py`, serveur `plateau-acces.vercel.app`) et les
   mises à jour automatiques (site `tilionaas.github.io`).
+
+## Outils ajoutés (v0.22)
+- **Page Outils** (`/outils`, lien en bas à gauche du plateau) : revenus, validation, doublons,
+  variantes, voix. Code : `app/outils.py`, `app/web/outils.html`.
+- **Validation avant publication** : réglage dans Outils. Quand il est allumé, `publier()` met la
+  vidéo en attente ; on valide sur la page Outils ou sur le téléphone (bloc « À valider »).
+- **Revenus** : vidéos « Posté » × tarif par vidéo du deal. Un deal au CPM est compté « variable ».
+- **Doublons** : empreinte visuelle (1 image/s) ; vidéos d'un même compte qui se ressemblent.
+- **Variantes** : copies avec métadonnées retirées et variations d'encodage minimes (« Nettoyer » =
+  métadonnées seulement). À réserver à tes comptes et à ce que les plateformes/clients permettent.
+- **Voix** : micro -> whisper local -> « monte cinq variantes de la série X », avec confirmation.
+  Aucun son ne quitte la machine.
+- `sauvegarde.py` : sauvegarde chiffrée (gpg AES-256 + zstd) chaque nuit à 3 h 30 (systemd --user),
+  copie cohérente de la base, 14 jours + 8 semaines gardés. Clé : `~/.config/le-plateau/sauvegarde.key`
+  (À COPIER AILLEURS). `sauvegarde.py liste`, `sauvegarde.py restaurer FICHIER`.
+- `maj-diff.py` : mises à jour par comparaison (aucun appel de l'app) ; signale les nouvelles
+  adresses Internet et appels réseau/système ; `--appliquer` fusionne à trois.
+- `installer.sh` : déploie le dépôt, installe le minuteur, relance. Augmenter `app/VERSION` à chaque
+  changement de code, sinon le lanceur ne remplace pas le code actif.

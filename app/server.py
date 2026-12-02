@@ -52,6 +52,7 @@ import classement
 import reddit
 import detourage
 import ia
+import outils
 import maj
 import fonctionnalites
 import monteur
@@ -2588,8 +2589,19 @@ def canal_campagne(cam_id):
     return None
 
 
-def publier(cid, name, channel_id=None, caption=None, mode="addToQueue", due_at=None,
-            garder=False, maintenant=False):
+# Fonctionnalité ajoutée : validation avant publication (voir outils.py).
+# Quand le réglage est allumé, rien ne part vers Buffer / Instagram sans un
+# accord donné sur le téléphone ou sur la page Outils.
+def publier(cid, name, *args, valide=False, **kw):
+    if not valide and outils.validation_requise():
+        kw.update(zip(("channel_id", "caption", "mode", "due_at", "garder", "maintenant"), args))
+        outils.demander(cid, name, kw)
+        raise publisher.PublishError("En attente de ta validation (téléphone ou page Outils).")
+    return _publier_reel(cid, name, *args, **kw)
+
+
+def _publier_reel(cid, name, channel_id=None, caption=None, mode="addToQueue", due_at=None,
+                  garder=False, maintenant=False):
     """Envoie UNE video a Buffer. Retourne l'enregistrement, erreurs comprises
     (elles sont aussi inscrites dans published.json)."""
     path = find_output(cid, name)
@@ -8438,6 +8450,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         u = urlparse(self.path)
         p, q = u.path, parse_qs(u.query)
+        if p == "/outils":
+            return self.send_file(WEB_DIR / "outils.html")
+        if p.startswith("/api/outils/"):
+            return outils.route(self, "GET", p, q)
         # Une seule garde pour TOUTES les routes de l'atelier, plutot
         # qu'une par route: sans `template.py`, elles n'existent pas.
         if tpl is None and (p.startswith("/api/templates")
@@ -9016,6 +9032,8 @@ if(a) a.onclick=async()=>{{a.disabled=true;m.textContent='Annulation…';
     def _post(self):
         u = urlparse(self.path)
         p = u.path
+        if p.startswith("/api/outils/"):
+            return outils.route(self, "POST", p, {})
         # Une seule garde pour TOUTES les routes de l'atelier, plutot
         # qu'une par route: sans `template.py`, elles n'existent pas.
         if tpl is None and (p.startswith("/api/templates")
@@ -12409,6 +12427,19 @@ class HandlerTel(Handler):
             if m:
                 return self._vers("GET", f"/media/exemple/{m.group(1)}/{m.group(2)}")
 
+        # Fonctionnalité ajoutée : « À valider » sur le téléphone. Deux gestes
+        # seulement : lister ce qui attend, dire oui ou non. Rien d'autre
+        # de la publication ne passe par ici (ni clé, ni réglage).
+        if verbe == "GET" and p == "/t/validations":
+            return self.send_json({"liste": [
+                {"id": e["id"], "cid": e["cid"], "name": e["name"], "serie": e.get("serie", ""),
+                 "campagne": e.get("campagne", ""), "legende": str(e["params"].get("caption") or "")[:300],
+                 "doublon": e.get("doublon")} for e in outils.en_attente()]})
+        mv = re.fullmatch(r"/t/validation/([a-f0-9]{10})/(oui|non)", p)
+        if verbe == "POST" and mv:
+            r = outils.decider(mv.group(1), mv.group(2) == "oui")
+            return self.send_json(r, 200 if r.get("ok") else 400)
+
         nom = quote((q.get("name") or [""])[0], safe="")
         if verbe == "POST":
             # --- CREER (23/11) : une campagne, une serie. Le telephone
@@ -12529,6 +12560,39 @@ class HandlerTel(Handler):
             self.vider_corps()
 
     do_POST = do_PUT = do_DELETE = _avec_corps
+
+
+def outils_sorties():
+    """Toutes les vidéos montées, avec leur série et leur compte (pour outils.py)."""
+    camps = {}
+    for st in ("", "onbo"):
+        for c in plateau.campaigns(st):
+            camps[c["id"]] = c
+    out = []
+    for s in list_series():
+        base = serie_path(s["id"])
+        cs = load_serie(s["id"]) or {}
+        if not base:
+            continue
+        od = Path(remixer.output_dir(base, cs))
+        cam = camps.get(s.get("campaign_id")) or {}
+        try:
+            fichiers = sorted(od.glob("*.mp4"))
+        except OSError:
+            continue
+        for f in fichiers:
+            out.append({"cid": s["id"], "serie": s["name"], "name": f.name, "path": str(f),
+                        "campagne_id": cam.get("id") or 0, "campagne": cam.get("name") or ""})
+    return out
+
+
+outils.HOOKS.update(
+    publier=lambda cid, name, **kw: _publier_reel(cid, name, **kw),
+    sorties=outils_sorties,
+    sortie=lambda cid, name: find_output(cid, name),
+    start_job=lambda cid, count: start_job(cid, count),
+    series=lambda: [{"id": s["id"], "nom": s["nom"], "campagne": s["campagne"]} for s in tel_series()],
+)
 
 
 def deja_lance(port):

@@ -350,6 +350,8 @@ async function accueil(){
   try{
     const r = await api('GET', '/t/series');
     L = r.series; CAMPS = r.campagnes || []; CLAUDE = r.claude;
+    // Fonctionnalité ajoutée : « À valider » (publications en attente d'accord).
+    try{ window.VAL = (await api('GET', '/t/validations')).liste || []; }catch(e){ window.VAL = []; }
   }
   catch(e){
     // Pas de liste : on le DIT a l'ecran, avec de quoi reessayer.
@@ -359,6 +361,28 @@ async function accueil(){
   }
   peindreAccueil();
   window.scrollTo(0, 0);
+}
+// Fonctionnalité ajoutée : « À valider ». Deux gestes : valider ou refuser.
+function htmlValider(){
+  if(!window.VAL || !VAL.length) return '';
+  return `<div class="grp">À valider</div>` + VAL.map(v => `<div class="carte" style="margin-bottom:12px">
+    <video src="/t/video/${v.cid}/${enc(v.name)}" controls playsinline preload="metadata"
+      style="width:100%;max-height:340px;border-radius:12px;background:var(--scene)"></video>
+    <div style="margin:8px 0 2px"><b>${esc(v.name)}</b></div>
+    <div class="num" style="color:var(--dim)">${esc(v.campagne || v.serie)}</div>
+    ${v.legende ? `<div style="margin:6px 0">${esc(v.legende)}</div>` : ''}
+    ${v.doublon ? `<div class="num" style="color:var(--warn)">Ressemble à ${esc(v.doublon.name)} · ${Math.round(v.doublon.score * 100)} %</div>` : ''}
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn clair large" onclick="decider('${v.id}', false)">Refuser</button>
+      <button class="btn large" onclick="decider('${v.id}', true)">Valider</button></div></div>`).join('');
+}
+async function decider(id, oui){
+  try{
+    await api('POST', `/t/validation/${id}/${oui ? 'oui' : 'non'}`, {});
+    toast(oui ? 'Publié' : 'Refusé');
+    window.VAL = VAL.filter(v => v.id !== id);
+    peindreAccueil();
+  }catch(e){ toast(e.message || 'Échec', true); }
 }
 /* L'accueil se REPEINT sans redemander la liste ni remonter en haut :
    c'est ce que fait le repli des campagnes en pause, tout en bas. */
@@ -382,6 +406,7 @@ function peindreAccueil(){
   // ligne « En pause · N », fermee par defaut.
   const ouvert = pauseOuvert();
   $('#app').innerHTML = `${tete}<div class="page">
+    ${htmlValider()}
     ${actives.map(groupe).join('')}
     ${seules.length ? `<div class="grp">Sans campagne</div><div class="liste">${seules.map(ligne).join('')}</div>` : ''}
     ${enPause.length ? `<button class="repli${ouvert ? ' ouvert' : ''}" onclick="pauseBascule()" aria-expanded="${ouvert}">
