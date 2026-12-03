@@ -43,6 +43,11 @@ CAMPAIGN_COLS = [
     "yt_login", "yt_password", "yt_min_views", "yt_handle",
     "fb_login", "fb_password", "fb_min_views", "fb_handle",
     "base_pay", "cpm", "frequency", "notes",
+    # Fonctionnalité ajoutée : vues minimum CUMULÉES. Un contrat peut exiger N vues
+    # pour qu'une vidéo soit qualifiée, TOUTES plateformes additionnées (TikTok +
+    # Instagram + ...) : le minimum porte alors sur le groupe de publications d'une
+    # même vidéo, pas sur chaque compte. Texte libre comme `*_min_views` (nombre).
+    "min_views_total",
     # Photos de profil. Chaque colonne ne contient qu'un NOM de fichier,
     # jamais un chemin: les images vivent toutes dans avatars/, et une
     # base copiee sur une autre machine reste utilisable.

@@ -4872,6 +4872,13 @@ function openCampModal(id){
           <input type="checkbox" data-plat="${pf.k}" ${!pl || pl.includes(pf.k) ? 'checked' : ''}
             onchange="const s=document.querySelector('#fCamp [data-pf=${pf.k}]'); if(s) s.style.display=this.checked?'':'none'">
           <span>${pf.label}</span></label>`).join('')}</div>
+        <!-- Fonctionnalité ajoutée : vues minimum cumulées (voir plateau.CAMPAIGN_COLS) -->
+        <div class="fsec">
+          <div class="fsecT">Vues minimum cumulées</div>
+          <label><input name="min_views_total" type="text" inputmode="numeric" spellcheck="false"
+            placeholder="ex. 1000" title="Total TikTok + Instagram + … d'une même vidéo"
+            value="${esc(c.min_views_total||'')}"></label>
+        </div>
         <div class="fsec">
           <div class="fsecT google">Compte Google</div>
           <div class="f2">${f('google_email','Email créé pour la campagne','email')}
@@ -8279,7 +8286,10 @@ function campFiche(c){
 
   const req = (label, val) => `<div class="reqRow"><span>${label}</span>
     <b>${val ? esc(val) : '<i style="color:var(--dim2);font-weight:400">non défini</i>'}</b></div>`;
-  const mins = PLATFORMS.filter(pf=>c[pf.k+'_min_views'])
+  // Fonctionnalité ajoutée : le cumul (toutes plateformes additionnées) passe en premier.
+  const nbVues = v => { const n = Number(String(v).replace(/[\s\u00a0.,]/g, '')); return isFinite(n) && n > 0 ? n.toLocaleString('fr-FR') + ' vues' : v; };
+  const cumul = c.min_views_total ? req('Cumul ' + PLATFORMS.filter(pf=>!pl || pl.includes(pf.k)).map(pf=>pf.label).join(' + '), nbVues(c.min_views_total)) : '';
+  const mins = cumul + PLATFORMS.filter(pf=>c[pf.k+'_min_views'])
     .map(pf=>req(pf.label, c[pf.k+'_min_views'])).join('');
 
   return `<div class="twoCol">
