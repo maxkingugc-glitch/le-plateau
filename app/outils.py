@@ -5,9 +5,9 @@ revenus, doublons visuels, variantes uniques, commande vocale.
 
   - validation : `publier()` du serveur demande ici l'accord de la personne
     (téléphone ou page Outils) avant d'envoyer quoi que ce soit à Buffer.
-  - revenus : € par jour / par deal, calculés depuis la base (vidéos « Posté »
-    × tarif par vidéo de la campagne). Un deal au CPM n'a pas de montant connu
-    à la publication : il est compté « variable », jamais inventé.
+  - revenus (CAD) : l'estimé par jour / par deal (vidéos « Posté » × tarif par vidéo de la
+    campagne ; un deal au CPM est « variable », jamais inventé) et le reçu (paiements
+    ajoutés à la main, table `paiements`).
   - doublons : empreinte visuelle (dHash, 1 image par seconde) de chaque vidéo
     montée ; deux vidéos d'un même compte qui se ressemblent sont signalées.
   - variantes : copie d'une vidéo avec métadonnées retirées et de très légères
@@ -157,15 +157,68 @@ def decider(vid, oui):
 
 
 # ------------------------------------------------------------------
-# 5. Revenus
+# 5. Revenus (en dollars canadiens)
 # ------------------------------------------------------------------
-def revenus(jours=90):
-    jours = max(7, min(int(jours or 90), 730))
+# Deux chiffres qu'on ne mélange pas : l'ESTIMÉ (vidéos « Posté » × tarif par vidéo du deal,
+# calculé) et le REÇU (paiements ajoutés à la main, ce qui est vraiment arrivé). Les compter
+# ensemble ferait payer deux fois la même vidéo.
+DEVISE = "CAD"
+
+
+def _table():
     con = plateau.db()
+    con.execute("CREATE TABLE IF NOT EXISTS paiements ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, campaign_id INTEGER NOT NULL DEFAULT 0, "
+                "day TEXT NOT NULL, amount REAL NOT NULL, note TEXT NOT NULL DEFAULT '', "
+                "created_at TEXT NOT NULL DEFAULT (datetime('now')))")
+    con.commit()
+    return con
+
+
+def _campagnes():
     camps = {}
     for st in ("", "onbo"):
         for c in plateau.campaigns(st):
             camps[c["id"]] = c
+    return camps
+
+
+def ajouter_paiement(d):
+    try:
+        montant = round(float(str(d.get("amount")).replace(",", ".").replace("\u00a0", "").replace(" ", "")), 2)
+    except ValueError:
+        raise ValueError("Montant invalide")
+    if montant == 0 or abs(montant) > 10_000_000:
+        raise ValueError("Montant invalide")
+    jour = str(d.get("day") or time.strftime("%Y-%m-%d"))[:10]
+    try:
+        time.strptime(jour, "%Y-%m-%d")
+    except ValueError:
+        raise ValueError("Date invalide")
+    try:
+        cid = int(d.get("campaign_id") or 0)
+    except (TypeError, ValueError):
+        raise ValueError("Deal invalide")
+    if cid and cid not in _campagnes():
+        raise ValueError("Deal introuvable")
+    note = " ".join(str(d.get("note") or "").split())[:200]
+    con = _table()
+    cur = con.execute("INSERT INTO paiements (campaign_id, day, amount, note) VALUES (?,?,?,?)",
+                      (cid, jour, montant, note))
+    con.commit()
+    return cur.lastrowid
+
+
+def supprimer_paiement(pid):
+    con = _table()
+    con.execute("DELETE FROM paiements WHERE id=?", (int(pid),))
+    con.commit()
+
+
+def revenus(jours=90):
+    jours = max(7, min(int(jours or 90), 730))
+    con = _table()
+    camps = _campagnes()
     par_jour_cid = {}                                # (cid, jour) -> posts
     for r in con.execute("SELECT campaign_id cid, substr(publish_date,1,10) d, COUNT(*) n "
                          "FROM videos WHERE status='Posté' AND publish_date!='' "
@@ -180,41 +233,56 @@ def revenus(jours=90):
     debut = time.strftime("%Y-%m-%d", time.localtime(time.time() - (jours - 1) * 86400))
     jours_liste = [time.strftime("%Y-%m-%d", time.localtime(time.time() - i * 86400))
                    for i in range(jours - 1, -1, -1)]
-    tab = {j: {"jour": j, "posts": 0, "euros": 0.0, "variable": 0, "montees": montees.get(j, 0)}
-           for j in jours_liste}
+    tab = {j: {"jour": j, "posts": 0, "estime": 0.0, "recu": 0.0, "variable": 0,
+               "montees": montees.get(j, 0)} for j in jours_liste}
     deals = {}
-    for (cid, d), n in par_jour_cid.items():
+
+    def deal(cid):
         c = camps.get(cid)
-        tarif = plateau.per_video_amount(c) if c else 0.0
-        t = deals.setdefault(cid, {"id": cid, "nom": (c or {}).get("name") or "(sans campagne)",
-                                   "posts": 0, "euros": 0.0, "variable": 0,
-                                   "tarif": tarif})
-        if d >= debut and d in tab:
-            tab[d]["posts"] += n
-            if tarif:
-                tab[d]["euros"] += n * tarif
-            else:
-                tab[d]["variable"] += n
-            t["posts"] += n
-            if tarif:
-                t["euros"] += n * tarif
-            else:
-                t["variable"] += n
-    liste_deals = sorted(deals.values(), key=lambda x: -x["euros"])
+        return deals.setdefault(cid, {
+            "id": cid, "nom": (c or {}).get("name") or "Sans deal", "posts": 0, "estime": 0.0,
+            "recu": 0.0, "variable": 0, "tarif": plateau.per_video_amount(c) if c else 0.0})
+
+    for (cid, d), n in par_jour_cid.items():
+        if d < debut or d not in tab:
+            continue
+        t = deal(cid)
+        tarif = t["tarif"]
+        tab[d]["posts"] += n
+        t["posts"] += n
+        if tarif:
+            tab[d]["estime"] += n * tarif
+            t["estime"] += n * tarif
+        else:
+            tab[d]["variable"] += n
+            t["variable"] += n
+    paiements = []
+    for r in con.execute("SELECT id, campaign_id cid, day, amount, note FROM paiements "
+                         "WHERE day>=? ORDER BY day DESC, id DESC", (debut,)):
+        if r["day"] in tab:
+            tab[r["day"]]["recu"] += r["amount"]
+        deal(r["cid"])["recu"] += r["amount"]
+        paiements.append({"id": r["id"], "jour": r["day"], "montant": r["amount"], "note": r["note"],
+                          "deal": (camps.get(r["cid"]) or {}).get("name") or "Sans deal",
+                          "campagne_id": r["cid"]})
+    liste_deals = sorted(deals.values(), key=lambda x: -(x["recu"] or x["estime"]))
     for t in liste_deals:
-        t["euros"] = round(t["euros"], 2)
+        t["estime"], t["recu"] = round(t["estime"], 2), round(t["recu"], 2)
     serie = list(tab.values())
     for j in serie:
-        j["euros"] = round(j["euros"], 2)
-    total = round(sum(j["euros"] for j in serie), 2)
+        j["estime"], j["recu"] = round(j["estime"], 2), round(j["recu"], 2)
+    estime = round(sum(j["estime"] for j in serie), 2)
+    recu = round(sum(j["recu"] for j in serie), 2)
     posts = sum(j["posts"] for j in serie)
     avec_tarif = sum(j["posts"] - j["variable"] for j in serie)
     mois = time.strftime("%Y-%m")
-    return {"jours": jours, "serie": serie, "deals": liste_deals,
-            "total": total, "posts": posts,
-            "par_video": round(total / avec_tarif, 2) if avec_tarif else 0,
-            "par_jour": round(total / jours, 2),
-            "mois": round(sum(j["euros"] for j in serie if j["jour"].startswith(mois)), 2),
+    return {"devise": DEVISE, "jours": jours, "serie": serie, "deals": liste_deals,
+            "paiements": paiements,
+            "campagnes": [{"id": c["id"], "nom": c["name"]} for c in camps.values()],
+            "estime": estime, "recu": recu, "ecart": round(recu - estime, 2), "posts": posts,
+            "par_video": round(estime / avec_tarif, 2) if avec_tarif else 0,
+            "mois_recu": round(sum(j["recu"] for j in serie if j["jour"].startswith(mois)), 2),
+            "mois_estime": round(sum(j["estime"] for j in serie if j["jour"].startswith(mois)), 2),
             "montees": sum(j["montees"] for j in serie),
             "variable": sum(j["variable"] for j in serie)}
 
@@ -516,6 +584,15 @@ def route(h, verbe, p, q):
         d = h.body_json()
         if p == "/api/outils/reglage":
             return h.send_json(regler(**{k: d[k] for k in ("validation",) if k in d}))
+        if p == "/api/outils/paiement":
+            try:
+                return h.send_json({"ok": True, "id": ajouter_paiement(d)})
+            except ValueError as e:
+                return h.send_err(str(e), 400)
+        mp = re.fullmatch(r"/api/outils/paiement/(\d{1,9})/supprimer", p)
+        if mp:
+            supprimer_paiement(mp.group(1))
+            return h.send_json({"ok": True})
         m = re.fullmatch(r"/api/outils/validation/([a-f0-9]{10})/(oui|non)", p)
         if m:
             r = decider(m.group(1), m.group(2) == "oui")

@@ -83,7 +83,9 @@ video{width:100%;max-height:420px;border-radius:12px;background:var(--scene)}
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const enc = encodeURIComponent;
-const eur = n => (Math.round(n * 100) / 100).toLocaleString('fr-FR', {minimumFractionDigits: 0, maximumFractionDigits: 2}) + ' €';
+const cad = n => { const v = Math.round(n * 100) / 100;
+  return v.toLocaleString('fr-CA', {style: 'currency', currency: 'CAD', currencyDisplay: 'code',
+    minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2}); };
 const ICO = {
   graph: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
   ok: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
@@ -114,47 +116,75 @@ function nav(){
 }
 function aller(k){ ONG = k; location.hash = k; nav(); ({rev: revenus, val: validation, dbl: doublons, var: variantes, voix: voix})[k](); }
 
-/* ---------- Revenus ---------- */
-let JOURS = 90, VUE_TABLE = false;
+/* ---------- Revenus (CAD) ---------- */
+let JOURS = 90, VUE_TABLE = false, MONTANT = 'recu';
+const ICO_CORBEILLE = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 async function revenus(){
   $('#m').innerHTML = '<div class="vide">…</div>';
   const r = await api('GET', '/api/outils/revenus?jours=' + JOURS);
-  const max = Math.max(1, ...r.serie.map(j => j.euros));
   const tuile = (t, v, s) => `<div class="tuile"><span>${t}</span><b class="num">${v}</b>${s ? `<i>${s}</i>` : ''}</div>`;
-  const parts = r.deals.reduce((a, d) => a + d.euros, 0) || 1;
+  const aujourdhui = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const total = r.deals.reduce((a, d) => a + Math.max(0, d[MONTANT]), 0) || 1;
   $('#m').innerHTML = `
     <div class="ligne" style="margin-bottom:14px">
       <div class="seg">${[30, 90, 365].map(n => `<button class="${n === JOURS ? 'on' : ''}" onclick="JOURS=${n};revenus()">${n} j</button>`).join('')}</div>
+      <div class="seg"><button class="${MONTANT === 'recu' ? 'on' : ''}" onclick="MONTANT='recu';revenus()">Reçu</button><button class="${MONTANT === 'estime' ? 'on' : ''}" onclick="MONTANT='estime';revenus()">Estimé</button></div>
       <div class="seg" style="margin-left:auto"><button class="${VUE_TABLE ? '' : 'on'}" onclick="VUE_TABLE=false;revenus()">Graphique</button><button class="${VUE_TABLE ? 'on' : ''}" onclick="VUE_TABLE=true;revenus()">Tableau</button></div>
     </div>
     <div class="tuiles">
-      ${tuile('Période', eur(r.total), r.posts + ' publication' + (r.posts > 1 ? 's' : ''))}
-      ${tuile('Ce mois', eur(r.mois))}
-      ${tuile('Par vidéo', r.par_video ? eur(r.par_video) : '—')}
-      ${tuile('Par jour', eur(r.par_jour))}
+      ${tuile('Reçu', cad(r.recu), 'ce mois : ' + cad(r.mois_recu))}
+      ${tuile('Estimé', cad(r.estime), r.posts + ' publication' + (r.posts > 1 ? 's' : ''))}
+      ${tuile('Écart', cad(r.ecart), r.ecart < 0 ? 'à recevoir' : 'reçu en plus')}
+      ${tuile('Par vidéo', r.par_video ? cad(r.par_video) : '—')}
       ${tuile('Montées', r.montees, r.montees ? Math.round(100 * r.posts / r.montees) + ' % publiées' : '')}
       ${r.variable ? tuile('Au CPM', r.variable, 'montant variable') : ''}
     </div>
-    <div class="carte"><h2>Euros par jour</h2>${VUE_TABLE ? tableJours(r) : '<div id="graphe"></div>'}</div>
+    <div class="carte"><h2>Ajouter un paiement</h2>
+      <form class="ligne" onsubmit="ajouterPaiement(event)">
+        <input type="date" id="pj" value="${aujourdhui}" required aria-label="Date">
+        <select id="pd" aria-label="Deal"><option value="0">Sans deal</option>${r.campagnes.map(c => `<option value="${c.id}">${esc(c.nom)}</option>`).join('')}</select>
+        <input type="number" id="pm" step="0.01" placeholder="CAD" required style="width:130px" aria-label="Montant en CAD">
+        <input type="text" id="pn" maxlength="200" placeholder="Note" style="flex:1;min-width:140px;border:1px solid var(--line2);border-radius:10px;padding:9px 12px;font:inherit" aria-label="Note">
+        <button class="btn" type="submit">Ajouter</button><span class="mal" id="pe"></span></form></div>
+    <div class="carte"><h2>${MONTANT === 'recu' ? 'Reçu' : 'Estimé'} par jour</h2>${VUE_TABLE ? tableJours(r) : '<div id="graphe"></div>'}</div>
     <div class="carte"><h2>Par deal</h2>
-      ${r.deals.length ? `<table><tr><th>Deal</th><th class="d">Posts</th><th class="d">Tarif</th><th class="d">Total</th><th style="width:140px"></th></tr>
-      ${r.deals.map(d => `<tr><td>${esc(d.nom)}</td><td class="d num">${d.posts}</td><td class="d num">${d.tarif ? eur(d.tarif) : 'CPM'}</td>
-        <td class="d num"><b>${eur(d.euros)}</b></td><td><div class="barre"><i style="width:${Math.round(100 * d.euros / parts)}%"></i></div></td></tr>`).join('')}</table>`
-      : '<div class="vide">Aucune publication sur la période</div>'}</div>`;
-  if(!VUE_TABLE) dessiner(r.serie, max);
+      ${r.deals.length ? `<table><tr><th>Deal</th><th class="d">Posts</th><th class="d">Tarif</th><th class="d">Estimé</th><th class="d">Reçu</th><th style="width:120px"></th></tr>
+      ${r.deals.map(d => `<tr><td>${esc(d.nom)}</td><td class="d num">${d.posts}</td><td class="d num">${d.tarif ? cad(d.tarif) : 'CPM'}</td>
+        <td class="d num">${cad(d.estime)}</td><td class="d num"><b>${cad(d.recu)}</b></td>
+        <td><div class="barre"><i style="width:${Math.round(100 * Math.max(0, d[MONTANT]) / total)}%"></i></div></td></tr>`).join('')}</table>`
+      : '<div class="vide">Rien sur la période</div>'}</div>
+    <div class="carte"><h2>Paiements</h2>
+      ${r.paiements.length ? `<table><tr><th>Date</th><th>Deal</th><th>Note</th><th class="d">Montant</th><th></th></tr>
+      ${r.paiements.map(p => `<tr><td class="num">${p.jour}</td><td>${esc(p.deal)}</td><td>${esc(p.note)}</td>
+        <td class="d num"><b>${cad(p.montant)}</b></td>
+        <td class="d"><button class="btn clair" style="padding:5px 8px" aria-label="Supprimer" onclick="supprimerPaiement(${p.id})">${ICO_CORBEILLE}</button></td></tr>`).join('')}</table>`
+      : '<div class="vide">Aucun paiement</div>'}</div>`;
+  if(!VUE_TABLE) dessiner(r.serie, Math.max(1, ...r.serie.map(j => j[MONTANT])));
+}
+async function ajouterPaiement(e){
+  e.preventDefault(); $('#pe').textContent = '';
+  try{
+    await api('POST', '/api/outils/paiement', {day: $('#pj').value, campaign_id: +$('#pd').value, amount: $('#pm').value, note: $('#pn').value});
+    revenus();
+  }catch(err){ $('#pe').textContent = err.message; }
+}
+async function supprimerPaiement(id){
+  if(!confirm('Supprimer ce paiement ?')) return;
+  await api('POST', `/api/outils/paiement/${id}/supprimer`, {}); revenus();
 }
 function tableJours(r){
-  const l = r.serie.filter(j => j.posts || j.montees).reverse();
+  const l = r.serie.filter(j => j.posts || j.montees || j.recu).reverse();
   if(!l.length) return '<div class="vide">Rien sur la période</div>';
-  return `<table><tr><th>Jour</th><th class="d">Montées</th><th class="d">Publiées</th><th class="d">Euros</th></tr>
-    ${l.map(j => `<tr><td class="num">${j.jour}</td><td class="d num">${j.montees}</td><td class="d num">${j.posts}</td><td class="d num">${j.euros ? eur(j.euros) : (j.variable ? 'CPM' : '—')}</td></tr>`).join('')}</table>`;
+  return `<table><tr><th>Jour</th><th class="d">Montées</th><th class="d">Publiées</th><th class="d">Estimé</th><th class="d">Reçu</th></tr>
+    ${l.map(j => `<tr><td class="num">${j.jour}</td><td class="d num">${j.montees}</td><td class="d num">${j.posts}</td>
+      <td class="d num">${j.estime ? cad(j.estime) : (j.variable ? 'CPM' : '—')}</td><td class="d num">${j.recu ? cad(j.recu) : '—'}</td></tr>`).join('')}</table>`;
 }
 function dessiner(serie, max){
-  const W = 900, H = 240, G = 40, B = 22, T = 14, n = serie.length;
+  const W = 900, H = 240, G = 46, B = 22, T = 14, n = serie.length, K = MONTANT;
   const pas = (W - G) / n, lg = Math.max(2, Math.min(14, pas - 2));
   const haut = Math.pow(10, Math.floor(Math.log10(max))), pic = Math.ceil(max / haut) * haut;
   const y = v => T + (H - T - B) * (1 - v / pic);
-  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Euros par jour">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${K === 'recu' ? 'Reçu' : 'Estimé'} par jour, en CAD">`;
   for(let i = 0; i <= 4; i++){
     const v = pic * i / 4;
     s += `<line x1="${G}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#ece8f7" stroke-width="1"/>
@@ -162,10 +192,10 @@ function dessiner(serie, max){
   }
   const pasX = Math.ceil(n / 8);
   serie.forEach((j, i) => {
-    const x = G + i * pas + (pas - lg) / 2, h = Math.max(0, H - B - y(j.euros));
-    if(j.euros > 0){
-      const r = Math.min(4, lg / 2, h);
-      s += `<path d="M${x},${H - B} V${y(j.euros) + r} a${r},${r} 0 0 1 ${r},-${r} h${lg - 2 * r} a${r},${r} 0 0 1 ${r},${r} V${H - B} Z" fill="#5b21b6"/>`;
+    const x = G + i * pas + (pas - lg) / 2, v = Math.max(0, j[K]);
+    if(v > 0){
+      const h = H - B - y(v), r = Math.min(4, lg / 2, h);
+      s += `<path d="M${x},${H - B} V${y(v) + r} a${r},${r} 0 0 1 ${r},-${r} h${lg - 2 * r} a${r},${r} 0 0 1 ${r},${r} V${H - B} Z" fill="#5b21b6"/>`;
     }
     if(i % pasX === 0) s += `<text x="${x + lg / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6b6480">${j.jour.slice(8)}/${j.jour.slice(5, 7)}</text>`;
     s += `<rect class="cible" data-i="${i}" x="${G + i * pas}" y="${T}" width="${pas}" height="${H - T - B}" fill="transparent"/>`;
@@ -177,7 +207,7 @@ function dessiner(serie, max){
     c.onmousemove = e => {
       const j = serie[+c.dataset.i], b = g.getBoundingClientRect();
       info.hidden = false;
-      info.innerHTML = `<b>${j.jour}</b> · ${j.euros ? eur(j.euros) : (j.variable ? 'CPM' : '0 €')} · ${j.posts} post${j.posts > 1 ? 's' : ''}`;
+      info.innerHTML = `<b>${j.jour}</b> · ${j[K] ? cad(j[K]) : (K === 'estime' && j.variable ? 'CPM' : cad(0))} · ${j.posts} post${j.posts > 1 ? 's' : ''}`;
       info.style.left = (e.clientX - b.left) + 'px'; info.style.top = (e.clientY - b.top) + 'px';
     };
     c.onmouseleave = () => info.hidden = true;
