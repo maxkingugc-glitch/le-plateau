@@ -27,7 +27,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 APP = REPO / "app"
 BASE_FILE = REPO / "paquet" / "UPSTREAM_BASE"
-NOTRES = {"reseau.py", "claude_shim.py", "outils.py", "web/outils.html", "VERSION", ".empreintes.json"}  # à nous, ou recalculés
+NOTRES = {"reseau.py", "claude_shim.py", "outils.py", "web/outils.html", "VERSION", ".empreintes.json", "reseau-bloques.txt"}  # à nous, ou recalculés
 GARDES = [("chemins.py", "import reseau"), ("maj.py", 'return ""'),
           ("server.py", "outils.validation_requise"), ("ia.py", "PLATEAU_CLAUDE")]
 RISQUES = re.compile(r"urllib|socket|subprocess|os\.system|eval\(|exec\(|base64|requests|http\.client|"

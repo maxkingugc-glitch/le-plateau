@@ -17,7 +17,7 @@ import os
 import socket
 import subprocess
 
-REFUSE = "Réseau : connexion directe refusée (passe par le proxy)."
+REFUSE = "Réseau : connexion refusée (serveur du créateur, ou connexion directe hors proxy)."
 PROGRAMMES_BLOQUES = {"curl", "wget", "ssh", "scp", "sftp", "git",
                       "pip", "pip3", "npm", "npx", "ftp", "telnet", "nc", "ncat", "socat"}
 
@@ -41,31 +41,65 @@ def _adresse_locale(adresse):
     return False
 
 
+# Deux modes. PROXY (Linux, bac à sable) : seule la boucle locale est joignable, Internet passe
+# par proxy.py. DIRECT (Windows, pas de bac à sable) : tout est permis SAUF les serveurs du
+# créateur de l'app (reseau-bloques.txt), refusés dès la résolution du nom.
+PROXY = bool(os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy"))
+
+
+def _bloques():
+    exact, suffixes = set(), []
+    try:
+        lignes = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                   "reseau-bloques.txt"), encoding="utf-8").read().splitlines()
+    except OSError:
+        return exact, suffixes
+    for l in lignes:
+        l = l.split("#")[0].strip().lower()
+        if not l or "/" in l:
+            continue
+        if l.startswith("*."):
+            suffixes.append(l[2:])
+        else:
+            exact.add(l)
+    return exact, suffixes
+
+
+_EXACT, _SUFFIXES = _bloques()
+
+
+def _bloque(hote):
+    if isinstance(hote, bytes):
+        hote = hote.decode("ascii", "ignore")
+    h = str(hote or "").lower().rstrip(".")
+    return h in _EXACT or any(h == s or h.endswith("." + s) for s in _SUFFIXES)
+
+
 _connect, _connect_ex = socket.socket.connect, socket.socket.connect_ex
 _getaddrinfo = socket.getaddrinfo
 
 
 def _connect_garde(self, adresse):
-    if not _adresse_locale(adresse):
+    if PROXY and not _adresse_locale(adresse):
         raise OSError(REFUSE)
     return _connect(self, adresse)
 
 
 def _connect_ex_garde(self, adresse):
-    if not _adresse_locale(adresse):
+    if PROXY and not _adresse_locale(adresse):
         return 101                                  # ENETUNREACH
     return _connect_ex(self, adresse)
 
 
 def _getaddrinfo_garde(hote, *a, **k):
-    if not _local(hote):
+    if (PROXY and not _local(hote)) or _bloque(hote):
         raise socket.gaierror(-2, REFUSE)
     return _getaddrinfo(hote, *a, **k)
 
 
 def _sendto_garde(self, *a):
     adresse = a[-1]
-    if self.type == socket.SOCK_DGRAM and not _adresse_locale(adresse):
+    if PROXY and self.type == socket.SOCK_DGRAM and not _adresse_locale(adresse):
         raise OSError(REFUSE)
     return _sendto(self, *a)
 

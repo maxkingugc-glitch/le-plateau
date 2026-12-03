@@ -32,3 +32,14 @@
   adresses Internet et appels réseau/système ; `--appliquer` fusionne à trois.
 - `installer.sh` : déploie le dépôt, installe le minuteur, relance. Augmenter `app/VERSION` à chaque
   changement de code, sinon le lanceur ne remplace pas le code actif.
+
+## Version Windows (v0.23)
+- `windows/construire.sh` compile `windows/sortie/Le-plateau-Setup-<version>.exe` (NSIS, sans
+  administrateur, installe dans `%LOCALAPPDATA%\Programs\Le plateau`, raccourcis menu Démarrer + bureau).
+  Les outils Windows (`python/`, `bin/` : Python embarqué, ffmpeg, whisper, yt-dlp) sont repris de
+  `~/.local/opt/le-plateau` : ils ne sont pas dans le dépôt.
+- Sur Windows il n'y a pas de bac à sable : `reseau.py` passe en mode direct (tout est permis sauf les
+  serveurs du créateur, `reseau-bloques.txt`). Données dans `%USERPROFILE%\Le plateau` (jamais touchées
+  par l'installateur ni le désinstalleur).
+- Claude Code (monteur IA) est à installer sur le PC (claude.com/claude-code) ; whisper : le modèle se
+  télécharge depuis l'app.

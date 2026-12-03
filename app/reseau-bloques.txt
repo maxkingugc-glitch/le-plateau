@@ -1,0 +1,11 @@
+# Sites que Le plateau n'a PAS le droit de contacter (serveurs du créateur de l'app).
+# Tout le reste d'Internet est permis, sauf les adresses du réseau local (refusées par proxy.py).
+# Liste modifiable hors du bac à sable. Ajouts perso : ~/.local/share/le-plateau/reseau-bloques.txt
+# « *.exemple.com » = exemple.com et tous ses sous-domaines.
+
+# Code d'accès (vérification de licence) et mises à jour
+plateau-acces.vercel.app
+tilionaas.github.io
+*.tilionaas.github.io
+# Téléchargements (releases) du dépôt d'origine
+github.com/tilionaas
